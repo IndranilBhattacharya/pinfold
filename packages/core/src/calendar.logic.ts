@@ -224,33 +224,34 @@ export function rangeDays(start: IsoDate, end: IsoDate): number {
  * may sit inside a range) not past the nearest day that cannot be chosen. Returns a test for the end.
  */
 export function rangeEndRule(start: IsoDate, opts: { minDays?: number; maxDays?: number; allowed: (d: IsoDate) => boolean; spanDisabled?: boolean }): (end: IsoDate) => boolean {
-  const limit = opts.maxDays ?? 731;
-  let lo = '';
-  let hi = '￿';
-  if (!opts.spanDisabled) {
-    for (let i = 1; i < limit; i++) {
-      const d = addDays(start, -i);
-      if (!opts.allowed(d)) {
-        lo = d;
-        break;
-      }
-    }
-    for (let i = 1; i < limit; i++) {
-      const d = addDays(start, i);
-      if (!opts.allowed(d)) {
-        hi = d;
-        break;
-      }
-    }
-  }
+  // Extend each checked interval only as far as a requested endpoint. This
+  // covers arbitrarily distant ranges without scanning years on the first click.
+  let left = 0;
+  let right = 0;
+  let blockedLeft = false;
+  let blockedRight = false;
   return (end) => {
-    if (end <= lo || end >= hi) return false;
-    const n = rangeDays(end < start ? end : start, end < start ? start : end);
-    return n >= (opts.minDays ?? 1) && (opts.maxDays === undefined || n <= opts.maxDays);
+    const before = end < start;
+    const ordered = orderRange(start, end);
+    const n = rangeDays(ordered.start, ordered.end);
+    if (!(n >= (opts.minDays ?? 1) && n <= (opts.maxDays ?? Infinity))) return false;
+    if (opts.spanDisabled) return true;
+    if (before) {
+      while (!blockedLeft && left < n - 1) {
+        if (opts.allowed(addDays(start, -left - 1))) left++;
+        else blockedLeft = true;
+      }
+      return left >= n - 1;
+    }
+    while (!blockedRight && right < n - 1) {
+      if (opts.allowed(addDays(start, right + 1))) right++;
+      else blockedRight = true;
+    }
+    return right >= n - 1;
   };
 }
 
-const TIME = /^\s*(\d{1,2})(?::(\d{2}))?(?::(\d{2}))?\s*([ap])\.?\s*m?\.?\s*$/i;
+const TIME = /^\s*(\d{1,2})(?::(\d{2}))?(?::(\d{2}))?\s*([ap])\.?(?:\s*m\.?)?$/i;
 const TIME24 = /^\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*$/;
 /** A typed time ("14:30", "2:30 pm", "2pm", "9:05:30") as "HH:mm" or "HH:mm:ss". Null when it is not one. */
 export function parseTime(text: string): string | null {

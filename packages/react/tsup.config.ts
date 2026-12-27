@@ -1,7 +1,8 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { defineConfig, type Options } from 'tsup';
 import type { Plugin } from 'esbuild';
+import ts from 'typescript';
 
 /**
  * Two builds, so one import path works in Server and Client Components:
@@ -37,6 +38,56 @@ function directiveOnClientCjs() {
   }
 }
 
+// An external require of the core barrel pulls all components into small CJS
+// consumers. Split the underlying modules alongside the clients in this format.
+const commonJS = new WeakSet<object>();
+// Build a per-importer re-export list. A single shared barrel would place
+// every component's logic in one CommonJS chunk even with splitting enabled.
+function coreModules() {
+  const entry = resolve('../core/src/index.ts');
+  const program = ts.createProgram([entry], { noLib: true, types: [], target: ts.ScriptTarget.ESNext });
+  const checker = program.getTypeChecker();
+  const symbol = checker.getSymbolAtLocation(program.getSourceFile(entry)!)!;
+  const files = new Map<string, string>();
+  for (const exported of checker.getExportsOfModule(symbol)) {
+    const target = exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
+    const file = target.declarations?.[0]?.getSourceFile();
+    if (file) files.set(exported.name, './' + basename(file.fileName));
+  }
+  return files;
+}
+
+const resolveCore: Plugin = {
+  name: 'pinfold:resolve-core',
+  setup(build) {
+    if (!commonJS.has(build.initialOptions)) {
+      build.onResolve({ filter: /^@pinfold\/core$/ }, ({ path }) => ({ path, external: true }));
+      return;
+    }
+    const files = coreModules();
+    build.onResolve({ filter: /^@pinfold\/core$/ }, ({ importer }) => ({
+      path: importer, namespace: 'core-imports',
+    }));
+    build.onLoad({ filter: /.*/, namespace: 'core-imports' }, ({ path }) => {
+      const source = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest);
+      const lines = new Set<string>();
+      for (const node of source.statements) {
+        if (!ts.isImportDeclaration(node) || !ts.isStringLiteral(node.moduleSpecifier) || node.moduleSpecifier.text !== '@pinfold/core') continue;
+        const bindings = node.importClause?.namedBindings;
+        if (!bindings || !ts.isNamedImports(bindings) || node.importClause?.isTypeOnly) continue;
+        for (const spec of bindings.elements) {
+          if (spec.isTypeOnly) continue;
+          const name = (spec.propertyName ?? spec.name).text;
+          const file = files.get(name);
+          if (!file) throw new Error('Missing core export ' + name);
+          lines.add('export { ' + name + ' } from ' + JSON.stringify(file));
+        }
+      }
+      return { contents: [...lines].join('\n'), resolveDir: resolve('../core/src'), loader: 'ts' };
+    });
+  },
+};
+
 const shared: Options = {
   format: ['esm', 'cjs'],
   dts: true,
@@ -44,6 +95,11 @@ const shared: Options = {
   treeshake: true,
   target: 'es2018',
   external: ['react', '@pinfold/core'],
+  noExternal: [/^@pinfold\/core$/],
+  esbuildOptions(options, { format }) {
+    if (format === 'cjs') commonJS.add(options);
+  },
+  esbuildPlugins: [resolveCore],
 };
 
 export default defineConfig([
@@ -171,7 +227,7 @@ export default defineConfig([
         'alert/index': 'src/alert/index.ts',
       },
       splitting: false,
-      esbuildPlugins: [keepClientExternal(format === 'esm' ? '.js' : '.cjs')],
+      esbuildPlugins: [resolveCore, keepClientExternal(format === 'esm' ? '.js' : '.cjs')],
     }),
   ),
 ]);

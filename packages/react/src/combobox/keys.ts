@@ -26,6 +26,7 @@ export const COMBOBOX_KEYS: ReadonlySet<string> = /* @__PURE__ */ new Set([
   'defaultInputValue',
   'onInputChange',
   'loadItems',
+  'cacheKey',
   'debounce',
   'hasMore',
   'onLoadMore',

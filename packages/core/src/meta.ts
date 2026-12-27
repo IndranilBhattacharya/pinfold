@@ -199,45 +199,71 @@ function checkShape(
 }
 
 function checkType(prop: PropMeta, v: unknown): string | null {
-  const list = (prop.values ?? []).map((x) => JSON.stringify(x)).join(' | ');
   switch (prop.type) {
-    case 'string':
-      if (prop.orString && v === null) return null;
-      return typeof v === 'string' ? null : `must be a string${prop.orString ? ' or null' : ''}, got ${describe(v)}.`;
-    case 'number':
-      if (prop.nullable && v === null) return null;
-      if (typeof v !== 'number' || Number.isNaN(v)) return `must be a number${prop.nullable ? ' or null' : ''}, got ${describe(v)}.`;
-      if (prop.min !== undefined && v < prop.min) return `must be at least ${prop.min}${prop.unit ? ' ' + prop.unit : ''}, got ${v}.`;
-      if (prop.max !== undefined && v > prop.max) return `must be at most ${prop.max}${prop.unit ? ' ' + prop.unit : ''}, got ${v}.`;
-      return null;
-    case 'boolean':
-      return typeof v === 'boolean' ? null : `must be true or false, got ${describe(v)}.`;
-    case 'function':
-      return typeof v === 'function' ? null : `must be a function, got ${describe(v)}.`;
-    case 'length':
-      return typeof v === 'number' || typeof v === 'string' ? null : `must be a number (px) or a CSS length string.`;
-    case 'string[]':
-      // `orString`: one value or none (`null`) as well, e.g. a select's value with and without `multiple`.
-      if (prop.orString && (typeof v === 'string' || v === null)) return null;
-      return Array.isArray(v) && v.every((x) => typeof x === 'string') ? null : `must be an array of strings${prop.orString ? ', a string or null' : ''}.`;
-    case 'array':
-      return Array.isArray(v) ? null : `must be an array, got ${describe(v)}.`;
-    case 'object':
-      // `null` is "none" for any object (a table's sort, a range). `orString`: also a string or strings.
-      if (v === null) return null;
-      if (prop.orBoolean && typeof v === 'boolean') return null;
-      if (prop.orString && (typeof v === 'string' || (Array.isArray(v) && v.every((x) => typeof x === 'string')))) return null;
-      return isObject(v) ? null : `must be an object, got ${describe(v)}.`;
-    case 'enum':
-      if (prop.values!.indexOf(v as string) !== -1) return null;
-      if (prop.orBoolean && typeof v === 'boolean') return null;
-      if (prop.orNode && typeof v !== 'string') return null;
-      // A length is a number or a string with a digit or a function (`var()`, `calc()`); a bare word is a typo.
-      if (prop.orLength && (typeof v === 'number' || (typeof v === 'string' && /\d|\(/.test(v)))) return null;
-      return `must be one of ${list}${prop.orLength ? ' or a length' : ''}, got ${JSON.stringify(v)}.`;
-    case 'node':
-      return null;
+    case 'string': return checkString(prop, v);
+    case 'number': return checkNumber(prop, v);
+    case 'boolean': return checkBoolean(v);
+    case 'function': return checkFunction(v);
+    case 'length': return checkLength(v);
+    case 'string[]': return checkStrings(prop, v);
+    case 'array': return checkArray(v);
+    case 'object': return checkObject(prop, v);
+    case 'enum': return checkEnum(prop, v);
+    case 'node': return null;
   }
+}
+
+function checkString(prop: PropMeta, v: unknown): string | null {
+  if (prop.orString && v === null) return null;
+  return typeof v === 'string' ? null : `must be a string${prop.orString ? ' or null' : ''}, got ${describe(v)}.`;
+}
+
+function checkNumber(prop: PropMeta, v: unknown): string | null {
+  if (prop.nullable && v === null) return null;
+  if (typeof v !== 'number' || Number.isNaN(v)) return `must be a number${prop.nullable ? ' or null' : ''}, got ${describe(v)}.`;
+  if (prop.min !== undefined && v < prop.min) return `must be at least ${prop.min}${prop.unit ? ' ' + prop.unit : ''}, got ${v}.`;
+  if (prop.max !== undefined && v > prop.max) return `must be at most ${prop.max}${prop.unit ? ' ' + prop.unit : ''}, got ${v}.`;
+  return null;
+}
+
+function checkBoolean(v: unknown): string | null {
+  return typeof v === 'boolean' ? null : `must be true or false, got ${describe(v)}.`;
+}
+
+function checkFunction(v: unknown): string | null {
+  return typeof v === 'function' ? null : `must be a function, got ${describe(v)}.`;
+}
+
+function checkLength(v: unknown): string | null {
+  return typeof v === 'number' || typeof v === 'string' ? null : `must be a number (px) or a CSS length string.`;
+}
+
+function checkStrings(prop: PropMeta, v: unknown): string | null {
+  // `orString`: one value or none (`null`) as well, e.g. a select's value with and without `multiple`.
+  if (prop.orString && (typeof v === 'string' || v === null)) return null;
+  return Array.isArray(v) && v.every((x) => typeof x === 'string') ? null : `must be an array of strings${prop.orString ? ', a string or null' : ''}.`;
+}
+
+function checkArray(v: unknown): string | null {
+  return Array.isArray(v) ? null : `must be an array, got ${describe(v)}.`;
+}
+
+function checkObject(prop: PropMeta, v: unknown): string | null {
+  // `null` is "none" for any object (a table's sort, a range). `orString`: also a string or strings.
+  if (v === null) return null;
+  if (prop.orBoolean && typeof v === 'boolean') return null;
+  if (prop.orString && (typeof v === 'string' || (Array.isArray(v) && v.every((x) => typeof x === 'string')))) return null;
+  return isObject(v) ? null : `must be an object, got ${describe(v)}.`;
+}
+
+function checkEnum(prop: PropMeta, v: unknown): string | null {
+  const list = (prop.values ?? []).map((x) => JSON.stringify(x)).join(' | ');
+  if (prop.values!.indexOf(v as string) !== -1) return null;
+  if (prop.orBoolean && typeof v === 'boolean') return null;
+  if (prop.orNode && typeof v !== 'string') return null;
+  // A length is a number or a string with a digit or a function (`var()`, `calc()`); a bare word is a typo.
+  if (prop.orLength && (typeof v === 'number' || (typeof v === 'string' && /\d|\(/.test(v)))) return null;
+  return `must be one of ${list}${prop.orLength ? ' or a length' : ''}, got ${JSON.stringify(v)}.`;
 }
 
 function describe(v: unknown): string {

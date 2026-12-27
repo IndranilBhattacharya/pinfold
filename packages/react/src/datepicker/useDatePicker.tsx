@@ -1,5 +1,6 @@
+import { useFormReset } from '../form-reset';
 import * as React from 'react';
-import { cn, dataAttr, dateBlocked, isTimeZone, localTimeZone, timeZoneLabel, timeZones, valueToWall, wallToValue, convertWallTime, dimensionVars, foldText, inactiveDatePickerOptions, isoDate, mergeProps, orderRange, parseIso, parseTime, parseTypedDate, splitDateTime, warnOnce, type IsoDate, type PropsBag, radiusProps } from '@pinfold/core';
+import { cn, dataAttr, dateBlocked, isTimeZone, localTimeZone, timeZoneLabel, timeZones, valueToWall, wallToValue, convertWallTime, dimensionVars, foldText, inactiveDatePickerOptions, isoDate, mergeProps, rangeEndRule, parseIso, parseTime, parseTypedDate, splitDateTime, warnOnce, type IsoDate, type PropsBag, radiusProps } from '@pinfold/core';
 import { useControllableState, useIsomorphicLayoutEffect } from '../hooks';
 import { usePinfold } from '../provider';
 import { usePinfoldComponent } from '../component';
@@ -58,11 +59,11 @@ function parseTypedPeriod(text: string, granularity: string, locale?: string): I
 function parseTypedDateTime(text: string, locale?: string): { date: IsoDate; time: string } | null {
   const whole = parseTypedDate(text, locale);
   if (whole) return { date: whole, time: '' };
-  const m = /^(.*?)[,\s]+(\d{1,2}(?::\d{2}){0,2}\s*(?:[ap]\.?\s*m?\.?)?)$/i.exec(text.trim());
+  const normalized = text.trim().replace(/[,\s]+/g, ' ');
+  const m = / (\d{1,2}(?::\d{2}){0,2} *(?:[ap]\.? *m?\.?)?)$/i.exec(normalized);
   if (!m) return null;
-  const date = parseTypedDate(m[1], locale);
-  const time = parseTime(m[2]);
-  return date && time ? { date, time } : null;
+  const date = parseTypedDate(normalized.slice(0, m.index), locale);
+  const time = parseTime(m[1]);  return date && time ? { date, time } : null;
 }
 
 /**
@@ -113,15 +114,19 @@ export function useDatePicker(input: DatePickerConfig): DatePickerComponent {
     warnOnce(!filled(config.label), 'DatePicker: give it a `label`.');
   }
 
+  const locale = config.locale ?? (mounted ? undefined : 'en-US');
+  const parts = config.formatOptions;
+  const custom = parts && Object.keys(parts).some((k) =>
+    ['weekday', 'era', 'year', 'month', 'day', 'hour', 'minute', 'second', 'fractionalSecondDigits', 'dayPeriod', 'timeZoneName'].includes(k));
   const fmt = React.useMemo(
     () =>
-      new Intl.DateTimeFormat(config.locale, {
-        ...(granularity === 'month' ? { month: 'long', year: 'numeric' } : granularity === 'year' ? { year: 'numeric' } : { dateStyle: 'medium' }),
-        ...(withTime ? { timeStyle: 'short', ...(config.hourCycle ? { hourCycle: config.hourCycle === 12 ? 'h12' : 'h23' } : {}) } : {}),
+      new Intl.DateTimeFormat(locale, {
+        ...(custom || parts?.dateStyle ? {} : granularity === 'month' ? { month: 'long', year: 'numeric' } : granularity === 'year' ? { year: 'numeric' } : { dateStyle: 'medium' }),
+        ...(withTime && !custom ? { timeStyle: 'short', ...(config.hourCycle ? { hourCycle: config.hourCycle === 12 ? 'h12' : 'h23' } : {}) } : {}),
         ...config.formatOptions,
         timeZone: 'UTC',
       } as Intl.DateTimeFormatOptions),
-    [config.locale, config.formatOptions, granularity, withTime, config.hourCycle],
+    [locale, custom, config.formatOptions, granularity, withTime, config.hourCycle],
   );
   const valid = (v: unknown) => typeof v === 'string' && !!parseIso(splitDateTime(v).date);
   const shown = (v: unknown): string => {
@@ -141,8 +146,16 @@ export function useDatePicker(input: DatePickerConfig): DatePickerComponent {
     setOpenState(next);
     config.onOpenChange?.(next);
   };
+  useFormReset(textRef, () => {
+    if (config.value === undefined) setStored(config.defaultValue ?? null);
+    setText(null);
+    setTypedError(null);
+    setDraftTime({ start: '', end: '' });
+    textRef.current?.setCustomValidity('');
+  });
   const commit = (next: unknown, inZone = zone) => {
     const out = zoned ? mapValue(next, (x) => (typeof x === 'string' ? wallToValue(x, inZone, valueFormat) : x)) : next;
+    textRef.current?.setCustomValidity('');
     setStored(out);
     setText(null);
     setTypedError(null);
@@ -160,7 +173,7 @@ export function useDatePicker(input: DatePickerConfig): DatePickerComponent {
     if (text === null) return;
     const t = text.trim();
     if (!t) return commit(null);
-    const day = (d: IsoDate) => (!config.min || d >= (granularity === 'day' ? config.min : config.min.slice(0, granularity === 'month' ? 7 : 4))) && (!config.max || d <= config.max) && !config.isDateDisabled?.(d, { mode: range ? 'range' : 'single', start: null }) && !dateBlocked(d, config.disabledDates, granularity === 'day' ? config.disabledWeekdays : undefined);
+    const day = (d: IsoDate, start: IsoDate | null = null) => (!config.min || d >= (granularity === 'day' ? config.min : config.min.slice(0, granularity === 'month' ? 7 : 4))) && (!config.max || d <= config.max) && !config.isDateDisabled?.(d, { mode: range ? 'range' : 'single', start }) && !dateBlocked(d, config.disabledDates, granularity === 'day' ? config.disabledWeekdays : undefined);
     const one = (part: string): string | null => {
       if (granularity !== 'day') {
         const d = parseTypedPeriod(part, granularity, config.locale);
@@ -168,16 +181,32 @@ export function useDatePicker(input: DatePickerConfig): DatePickerComponent {
       }
       const dt = parseTypedDateTime(part, config.locale);
       if (!dt || !day(dt.date)) return null;
-      return withTime ? `${dt.date}T${dt.time || '00:00'}` : dt.date;
+      if (!withTime) return dt.date;
+      const time = dt.time || config.minTime || '00:00';
+      if ((config.minTime && time < config.minTime) || (config.maxTime && time > config.maxTime && time !== config.maxTime + ':00')) return null;
+      return dt.date + 'T' + time;
     };
     if (range) {
-      const [a, b] = t.split(/\s+(?:–|-|to)\s+|\s*–\s*/).map(one);
-      if (a && b) return commit(a <= b ? { start: a, end: b } : { start: b, end: a });
+      const pieces = t.replace(/\s+/g, ' ').split(/ - | to |–/i);
+      const [a, b] = pieces.map((part) => one(part.trim()));
+      if (pieces.length === 2 && a && b) {
+        const [start, end] = a <= b ? [a, b] : [b, a];
+        const first = start.slice(0, 10);
+        const last = end.slice(0, 10);
+        const validRange = day(last, first) && (granularity !== 'day' || rangeEndRule(first, {
+          minDays: config.minDays,
+          maxDays: config.maxDays,
+          allowed: (date) => day(date, first),
+          spanDisabled: config.allowDisabledInRange || !(config.disabledDates || config.disabledWeekdays || config.isDateDisabled),
+        })(last));
+        if (validRange) return commit({ start, end });
+      }
     } else {
       const d = one(t);
       if (d) return commit(d);
     }
-    const p = pattern(config.locale, granularity, withTime);
+    const p = pattern(locale, granularity, withTime);
+    textRef.current?.setCustomValidity(config.labels?.invalid || 'Invalid date');
     setTypedError(config.labels?.invalid ?? `Enter a date like ${p}${range ? ' – ' + p : ''}.`);
   };
 
@@ -237,10 +266,10 @@ export function useDatePicker(input: DatePickerConfig): DatePickerComponent {
     const hiddenValue = !stored ? '' : range ? `${(stored as CalendarRange).start}/${(stored as CalendarRange).end}` : (stored as string);
     const dayOf = (v: unknown) => (valid(v) ? splitDateTime(v as string).date : null);
     // A day without a time reads as midnight, as the field shows it.
-    const timeOf = (v: unknown, which: 'start' | 'end') => (valid(v) ? splitDateTime(v as string).time.slice(0, 5) || '00:00' : draftTime[which] || '');
+    const timeOf = (v: unknown, which: 'start' | 'end') => (valid(v) ? splitDateTime(v as string).time.slice(0, 5) || config.minTime || '00:00' : draftTime[which] || '');
     const current = range ? (value as CalendarRange | null) : null;
     const dayValue = range ? (current && dayOf(current.start) && dayOf(current.end) ? { start: dayOf(current.start), end: dayOf(current.end) } : null) : dayOf(value);
-    const withClock = (d: string, t: string) => (withTime ? `${d}T${t || '00:00'}` : d);
+    const withClock = (d: string, t: string) => (withTime ? `${d}T${t || config.minTime || '00:00'}` : d);
     const done = () => {
       setOpen(false);
       textRef.current?.focus();
@@ -353,13 +382,15 @@ export function useDatePicker(input: DatePickerConfig): DatePickerComponent {
               type: 'text',
               inputMode: granularity === 'day' && !withTime ? 'numeric' : 'text',
               autoComplete: 'off',
-              placeholder: config.placeholder ?? (range ? `${pattern(config.locale, granularity, withTime)} – ${pattern(config.locale, granularity, withTime)}` : pattern(config.locale, granularity, withTime)),
+              placeholder: config.placeholder ?? (range ? `${pattern(locale, granularity, withTime)} – ${pattern(locale, granularity, withTime)}` : pattern(locale, granularity, withTime)),
               value: text ?? shown(value),
               required: config.required || undefined,
               disabled: disabled || undefined,
               'aria-invalid': invalid || undefined,
               'aria-describedby': describedBy,
               onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+                // The hidden value is stale until blur or Enter commits this draft.
+                event.currentTarget.setCustomValidity(config.labels?.invalid || 'Invalid date');
                 setText(event.target.value);
                 setTypedError(null);
               },
@@ -405,7 +436,7 @@ export function useDatePicker(input: DatePickerConfig): DatePickerComponent {
           'div',
           { ref: control },
         )}
-        {config.name ? <input type="hidden" name={config.name} value={hiddenValue} /> : null}
+        {config.name ? <input type="hidden" disabled={disabled} name={config.name} value={hiddenValue} /> : null}
         {open && mounted ? slot('popup', calendar, 'div', { ref: popup, role: 'dialog', 'aria-labelledby': field.labelId, 'data-size': state.size }) : null}
         {filled(config.description) ? slot('description', config.description, 'div', { id: field.descriptionId }, 'pinfold-field__description') : null}
         {message ? slot('error', message, 'div', { id: errorId ?? field.errorId }, 'pinfold-field__error') : null}

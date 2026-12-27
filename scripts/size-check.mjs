@@ -74,7 +74,7 @@ const BUDGETS = [
   ['packages/react/dist/calendar/index.js', 10],
   ['packages/react/dist/command/index.js', 12], // scroll arrows, async pages, rich rows (11.74)
   ['packages/react/dist/tags/index.js', 9],
-  ['packages/react/dist/combobox/index.js', 22.5], // the select's listbox engine plus the overlay layer
+  ['packages/react/dist/combobox/index.js', 23.5], // includes scoped remote pages, native reset and selection reconciliation (1.3)
   ['packages/react/dist/select/index.js', 20.5], // renderList and popupRole (20.04); before that: the overlay layer (top layer, flip, dismiss stack), shared with menu, which also carries the trigger button
   ['packages/react/dist/stepper/index.js', 8], // renders Pinfold buttons (Back, Next, Finish) and the step panels
   ['packages/react/dist/pagination/index.js', 8.3], // page size select, go to page, summary, sliding cursor, cursor-paged mode; 2026-11-15 the fields load a Pinfold Select/Input on first use: 6.90 -> 7.54
@@ -203,6 +203,22 @@ if (existsSync('packages/react/dist/accordion/index.js')) {
 }
 
 console.log(`\n  total ${kb(total * 1024)}kB gzipped across all published entry points\n`);
+
+// Require a small entry in isolation to catch an accidental full core import.
+if (existsSync('packages/react/dist/button/index.cjs')) {
+  const { build } = await import('esbuild');
+  const out = await build({
+    stdin: { contents: "globalThis.x = require('./packages/react/dist/button/index.cjs').Button", resolveDir: process.cwd() },
+    bundle: true,
+    write: false,
+    minify: true,
+    external: ['react'],
+    define: { 'process.env.NODE_ENV': '"production"' },
+  });
+  const size = kb(gzipSync(out.outputFiles[0].contents).length);
+  console.log('  CommonJS Button', size, 'kB gzipped (budget 8 kB)');
+  if (size > 8) failed = true;
+}
 
 if (failed && strict) {
   console.error('  Over budget. Either trim it, or raise the ceiling on purpose.\n');

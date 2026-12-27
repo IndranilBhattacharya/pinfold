@@ -75,3 +75,9 @@ library and correct across daylight saving (a time that never happens moves forw
   the chosen day; choosing closes it and focus returns to the field; Escape does the same.
 - Typed text that is not a day that can be chosen shows the expected pattern in the error slot,
   linked by `aria-describedby`, and marks the field invalid.
+
+## Typed input and submission
+
+Blur or press Enter to commit a typed date. A pending or invalid draft blocks native submission so an older ISO value cannot be sent silently. Typed ranges respect day counts and disabled dates, including interior days unless allowed. Typed times obey the time bounds. Reset restores the uncontrolled default. Disabled fields contribute no form entries.
+
+Use either individual Intl fields such as `{ day: 'numeric', month: 'short', year: 'numeric' }` or style options. Specify a locale for consistent formatting from the first server render.

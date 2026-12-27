@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { useScrollArrows } from '../scroll-arrows';
 import { cn, dataAttr, dimensionVars, inactiveSelectOptions, mergeProps, toggleValue, warnOnce, type PropsBag, radiusProps } from '@pinfold/core';
-import { useControllableState, useIsomorphicLayoutEffect } from '../hooks';
+import { useControllableState } from '../hooks';
 import { usePinfold } from '../provider';
 import { usePinfoldComponent } from '../component';
 import { mergeConfig } from '../preset';
@@ -33,7 +33,7 @@ export function useSelect<V extends string = string>(input: SelectConfig<V>): Se
   const own = input as unknown as SelectConfig;
   const config = ctx.defaults.select ? (mergeConfig<SelectConfig>(ctx.defaults.select as SelectConfig, own) as SelectConfig) : own;
   const multiple = !!config.multiple;
-  const rows = toRows(config.items);
+  const rows = React.useMemo(() => toRows(config.items), [config.items]);
   const [rawValue, setRawValue] = useControllableState<unknown>({ value: config.value === undefined ? undefined : config.value ?? null, defaultValue: config.defaultValue ?? (multiple ? [] : null) });
   const value = asList(rawValue);
   // What validation reads: the value as of the last commit, before React has re-rendered.
@@ -115,11 +115,7 @@ export function useSelect<V extends string = string>(input: SelectConfig<V>): Se
     return () => form.removeEventListener('reset', onReset);
   });
 
-  useFloating({ open: open && mounted, anchor: () => trigger.current, floating: popup, placement: config.placement ?? 'bottom-start', offset: config.offset ?? 6 });
-  // The list is at least as wide as the field.
-  useIsomorphicLayoutEffect(() => {
-    if (open && trigger.current && popup.current) popup.current.style.minWidth = `${trigger.current.offsetWidth}px`;
-  }, [open]);
+  useFloating({ open: open && mounted, anchor: () => trigger.current, floating: popup, placement: config.placement ?? 'bottom-start', offset: config.offset ?? 6, matchWidth: true });
   useOverlayLayer(open, (node) => !!trigger.current?.contains(node) || !!popup.current?.contains(node), () => setOpen(false), () => setOpen(false));
 
   const onKeyDown = (event: React.KeyboardEvent) => {
@@ -135,7 +131,7 @@ export function useSelect<V extends string = string>(input: SelectConfig<V>): Se
       }
       return;
     }
-    if (key === 'Escape') {
+    if (key === 'Escape' || (key === 'ArrowUp' && event.altKey)) {
       event.preventDefault();
       setOpen(false);
     } else if (key === 'Enter' || (key === ' ' && !event.altKey)) {
@@ -144,9 +140,6 @@ export function useSelect<V extends string = string>(input: SelectConfig<V>): Se
       else setOpen(false);
     } else if (key === 'Tab') {
       if (!multiple && rows[nav.active] && !value.includes(rows[nav.active].value)) pick(rows[nav.active], event);
-      setOpen(false);
-    } else if (key === 'ArrowUp' && event.altKey) {
-      event.preventDefault();
       setOpen(false);
     } else if (nav.move(key)) event.preventDefault();
     else if (!event.metaKey && !event.ctrlKey && nav.typeahead(key)) event.preventDefault();
@@ -200,6 +193,11 @@ export function useSelect<V extends string = string>(input: SelectConfig<V>): Se
       props,
     );
 
+  // Reuse the native options across focus, navigation and popup updates.
+  const nativeRows = config.name || rows.length <= 120 ? rows : null;
+  const nativeOptions = React.useMemo(() => nativeRows?.map((r) => (
+    <option key={r.value} value={r.value} disabled={r.disabled}>{r.text}</option>
+  )), [nativeRows]);
   const render = (rootProps?: SelectRootProps): React.ReactElement => {
     const cls = (...names: string[]) => (config.unstyled ? undefined : names.join(' '));
     const slot = (name: SelectSlot, content: React.ReactNode, tag: string, base: PropsBag = {}, shared?: string) =>
@@ -350,6 +348,8 @@ export function useSelect<V extends string = string>(input: SelectConfig<V>): Se
             },
           )
         : null;
+    // Named fields keep every option for browser autofill. Unnamed large lists
+    // need only the selected values for validity and reset.
     // The form's copy of the value: submit, reset, autofill and `required` are the browser's.
     const form = (
       <select
@@ -370,10 +370,8 @@ export function useSelect<V extends string = string>(input: SelectConfig<V>): Se
         style={VISUALLY_HIDDEN}
       >
         {multiple ? null : <option value="" />}
-        {rows.map((r) => (
-          <option key={r.value} value={r.value} disabled={r.disabled}>
-            {r.text}
-          </option>
+        {nativeOptions ?? chosen.map((r) => (
+          <option key={r.value} value={r.value} disabled={r.disabled}>{r.text}</option>
         ))}
       </select>
     );

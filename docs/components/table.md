@@ -198,3 +198,11 @@ Inactive (`inactiveTableOptions`): the selection values without `selection`; the
 - Pivoting and tree data (nested child rows): group by a column covers the common case.
 - Spreadsheet formulas and cell ranges: copy is per cell (Ctrl or Cmd + C).
 - Touch reordering of columns: native drag and drop does not start from touch; the keys work.
+
+## Remote data and editing
+
+Keep `dataSource.getRows` stable between parent renders. To change the dataset with the same query, change `dataSource.cacheKey` to a new string. This also works with `useTable` and inline functions. The table aborts pending requests and drops cached blocks. Failed requests show a retry button with text from `labels.retry`. Return the row count for the current query when it changes.
+
+Shift selection follows the visible order on a local page, including expanded groups. Give rows stable keys. A pending edit may finish after a new edit starts. Persist changes in your data store even if the user has moved to another cell.
+
+Virtualization limits rendered rows. For million-row searches and sorts, pass a block source that delegates queries to a server or worker.

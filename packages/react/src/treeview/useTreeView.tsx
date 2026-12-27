@@ -422,6 +422,43 @@ export function useTreeView(input: TreeViewConfig = {}): TreeViewComponent {
     config.onMove?.({ id, parentId: place.parentId, index: place.index, items: next });
   });
 
+  const expandSiblings = (item: TreeViewItemContext) => {
+    const ids = rows.flatMap((r) => (r.kind === 'item' && r.ctx.parentId === item.parentId && r.ctx.hasChildren && !r.ctx.expanded ? [r.ctx.id] : []));
+    if (query) setClosedInSearch({ query, ids: new Set([...(searchClosed ?? [])].filter((x) => !ids.includes(x))) });
+    else if (ids.length) {
+      const next = [...expanded, ...ids];
+      setExpandedState(next);
+      config.onExpandedChange?.(next, { id: item.id, expanded: true });
+    }
+  };
+
+  const focusChild = (item: TreeViewItemContext | null, at: number) => {
+    if (!item?.hasChildren) return;
+    if (!item.expanded) return setExpanded(item.id, true);
+    const child = rows[at + 1];
+    if (!child) return;
+    const parent = child.kind === 'status' ? child.parentId : child.ctx.parentId;
+    if (parent === item.id) focusKey(child.key);
+  };
+
+  const focusParent = (row: Row) => {
+    if (row.kind === 'item' && row.ctx.hasChildren && row.ctx.expanded) return setExpanded(row.ctx.id, false);
+    const parent = row.kind === 'status' ? row.parentId : row.ctx.parentId;
+    if (parent != null && keys.includes(parent)) focusKey(parent);
+  };
+
+  const stepRow = (at: number, event: React.KeyboardEvent) => {
+    const delta = event.key === 'ArrowDown' ? 1 : -1;
+    const next = rows[Math.max(0, Math.min(rows.length - 1, at + delta))];
+    focusKey(next.key);
+    if (event.shiftKey && mode === 'multiple' && !checkable && next.kind === 'item') choose(next.ctx.id, 'add');
+  };
+
+  const activateRow = (row: Row) => {
+    if (row.kind === 'item') press(row.ctx);
+    else if (row.status === 'error') reload(row.parentId);
+  };
+
   const onTreeKeyDown = (event: React.KeyboardEvent) => {
     if (event.target instanceof HTMLInputElement) return;
     if (drag && event.key === 'Escape') {
@@ -439,73 +476,40 @@ export function useTreeView(input: TreeViewConfig = {}): TreeViewComponent {
       event.preventDefault();
       event.stopPropagation();
     };
-    if (event.altKey && config.reorderable && item && !item.disabled && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
+    if (event.altKey && config.reorderable && item && !item.disabled && ['ArrowUp', 'ArrowDown', forward, back].includes(event.key)) {
       stop();
       if (query) return;
-      const direction = event.key === 'ArrowUp' ? 'up' : event.key === 'ArrowDown' ? 'down' : event.key === forward ? 'in' : 'out';
-      const target = treeKeyboardMove(nodes, item.id, direction, (n) => Array.isArray(n.children));
+      const directions = { ArrowUp: 'up', ArrowDown: 'down', [forward]: 'in', [back]: 'out' } as const;
+      const target = treeKeyboardMove(nodes, item.id, directions[event.key], (n) => Array.isArray(n.children));
       if (target) moveNode(item.id, target.parentId, target.index);
       return;
     }
     switch (event.key) {
       case 'ArrowDown':
-      case 'ArrowUp': {
+      case 'ArrowUp':
         stop();
-        const next = rows[Math.max(0, Math.min(rows.length - 1, at + (event.key === 'ArrowDown' ? 1 : -1)))];
-        focusKey(next.key);
-        if (event.shiftKey && mode === 'multiple' && !checkable && next.kind === 'item') choose(next.ctx.id, 'add');
-        return;
-      }
+        return stepRow(at, event);
       case 'Home':
       case 'End':
         stop();
-        focusKey(event.key === 'Home' ? keys[0] : keys[keys.length - 1]);
-        return;
+        return focusKey(event.key === 'Home' ? keys[0] : keys[keys.length - 1]);
       case forward:
         stop();
-        if (!item || !item.hasChildren) return;
-        if (!item.expanded) setExpanded(item.id, true);
-        else {
-          const child = rows[at + 1];
-          if (child && (child.kind === 'status' ? child.parentId === item.id : child.ctx.parentId === item.id)) focusKey(child.key);
-        }
-        return;
-      case back: {
+        return focusChild(item, at);
+      case back:
         stop();
-        if (item && item.hasChildren && item.expanded) {
-          setExpanded(item.id, false);
-          return;
-        }
-        const parent = row.kind === 'status' ? row.parentId : item?.parentId;
-        if (parent != null && keys.includes(parent)) focusKey(parent);
-        return;
-      }
+        return focusParent(row);
       case 'Enter':
         stop();
-        if (row.kind === 'status') {
-          if (row.status === 'error') reload(row.parentId);
-          return;
-        }
-        if (item) press(item);
-        return;
+        return activateRow(row);
       case ' ':
         stop();
         if (item) choose(item.id, mode === 'single' ? 'replace' : 'toggle');
         return;
-      case '*': {
+      case '*':
         stop();
-        if (!item) return;
-        const ids = rows.flatMap((r) => (r.kind === 'item' && r.ctx.parentId === item.parentId && r.ctx.hasChildren && !r.ctx.expanded ? [r.ctx.id] : []));
-        if (query) setClosedInSearch({ query, ids: new Set([...(searchClosed ?? [])].filter((x) => !ids.includes(x))) });
-        else if (ids.length) {
-          const next = [...expanded, ...ids];
-          setExpandedState(next);
-          config.onExpandedChange?.(next, { id: item.id, expanded: true });
-        }
+        if (item) expandSiblings(item);
         return;
-      }
-      default:
-        break;
     }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a' && mode === 'multiple' && !checkable) {
       stop();

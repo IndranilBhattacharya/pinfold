@@ -18,7 +18,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HUES, createTheme } from '@pinfold/core/palette';
-import { MODES, PACKS, RADII, add, doctor, init, theme } from '../lib/commands.mjs';
+import { RADII, add, doctor, init, theme } from '../lib/commands.mjs';
 import { describe as describeProject, detect } from '../lib/detect.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));

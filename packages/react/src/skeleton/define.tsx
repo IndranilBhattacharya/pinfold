@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { mergeConfig } from '../preset';
 import { Skeleton } from './client';
-import type { SkeletonConfig, SkeletonRootProps, SkeletonTagProps } from './types';
+import type { SkeletonConfig, SkeletonTagProps } from './types';
 
 /** Props of a preset: any part of the config, plus element attributes.  */
 export type SkeletonPresetProps<P> = SkeletonTagProps;

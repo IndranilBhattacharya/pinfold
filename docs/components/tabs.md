@@ -107,3 +107,7 @@ Tray, pill, panel card and edges read the control tokens, so every style pack re
 ## Deliberately excluded
 - Touch reordering: dragging uses the native drag and drop, which phones do not start from a tab;
   the keys work everywhere.
+
+## Segmented labels
+
+Segmented tabs use the tab text token for readable labels, including in dark themes. Check foreground contrast when overriding theme tokens.

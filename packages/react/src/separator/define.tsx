@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { mergeConfig } from '../preset';
 import { Separator } from './client';
-import type { SeparatorConfig, SeparatorRootProps, SeparatorTagProps } from './types';
+import type { SeparatorConfig, SeparatorTagProps } from './types';
 
 /** Props of a preset: any part of the config, plus element attributes.  */
 export type SeparatorPresetProps<P> = SeparatorTagProps;

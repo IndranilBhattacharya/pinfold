@@ -11,7 +11,6 @@ import {
   filterMatcher,
   filterRowIndices,
   flattenTree,
-  foldText,
   getPath,
   groupRowIndices,
   headerFromKey,
@@ -87,6 +86,11 @@ const px = (w: number | string | undefined) => (typeof w === 'number' ? `${w}px`
  * Precedence: this config, then `defaults.table`, then the provider (size, tone), then the library default.
  */
 export function useTable<T extends object>(input: TableConfig<T>): TableComponent {
+  return useTableState(input);
+}
+
+// A tag receives a loader identity from its parent. A hook may create an inline function on each internal update.
+export function useTableState<T extends object>(input: TableConfig<T>, scope?: unknown): TableComponent {
   const ctx = usePinfold();
   const own = input as unknown as TableConfig<Row>;
   const config = ctx.defaults.table ? mergeConfig<TableConfig<Row>>(ctx.defaults.table as TableConfig<Row>, own) : own;
@@ -130,7 +134,8 @@ export function useTable<T extends object>(input: TableConfig<T>): TableComponen
   const [headerHeight, setHeaderHeight] = React.useState(0);
   const [, refresh] = React.useReducer((n: number) => n + 1, 0);
   const moveFocus = React.useRef(false);
-  const anchor = React.useRef<number | null>(null);
+  const anchor = React.useRef<string | null>(null);
+  const editId = React.useRef(0);
   const [drag, setDrag] = React.useState<{ key: string; over?: string; after?: boolean } | null>(null);
   // The column being dragged, read by the drop handlers before React has re-rendered.
   const dragKey = React.useRef<string | null>(null);
@@ -170,17 +175,19 @@ export function useTable<T extends object>(input: TableConfig<T>): TableComponen
 
   // Data source blocks
   const blockSize = source?.blockSize ?? 100;
+  const failedBlocks = React.useRef(new Set<number>());
   const blocks = React.useRef(new Map<number, readonly Row[]>());
   const pending = React.useRef(new Map<number, AbortController>());
   const [srcCount, setSrcCount] = React.useState(source?.rowCount ?? 0);
-  React.useEffect(() => setSrcCount(source?.rowCount ?? 0), [source?.rowCount]);
   const query = JSON.stringify([sorts, filters, search]);
   React.useEffect(() => {
     for (const c of pending.current.values()) c.abort();
     pending.current.clear();
     blocks.current.clear();
+    failedBlocks.current.clear();
+    setSrcCount(source?.rowCount ?? 0);
     refresh();
-  }, [query, source]);
+  }, [query, source?.cacheKey ?? scope, source?.rowCount, blockSize]);
   // Unmounted: nothing may answer into a table that is gone.
   React.useEffect(
     () => () => {
@@ -254,7 +261,7 @@ export function useTable<T extends object>(input: TableConfig<T>): TableComponen
     () => (source || config.manualFilter ? rows.map((_, i) => i) : filterRowIndices(rows, { filters, logic: config.filterLogic, search, columns: rules })),
     [rows, source, config.manualFilter, filters, search, config.filterLogic, rules],
   );
-  const ordered = React.useMemo(() => (source || config.manualSort ? filtered : sortRowIndices(rows, filtered, sorts, rules)), [rows, source, config.manualSort, filtered, sorts, rules]);
+  const ordered = React.useMemo(() => (source || config.manualSort || !sorts.length ? filtered : sortRowIndices(rows, filtered, sorts, rules)), [rows, source, config.manualSort, filtered, sorts, rules]);
   const virtual = !!(config.virtual || source);
   const keyOf = (row: Row | undefined, i: number): string =>
     !row ? `#${i}` : typeof config.rowKey === 'function' ? config.rowKey(row, i) : config.rowKey ? toText(getPath(row, config.rowKey)) : row.id !== undefined ? toText(row.id) : String(i);
@@ -271,8 +278,10 @@ export function useTable<T extends object>(input: TableConfig<T>): TableComponen
   );
   // Grouped rows: every filtered row is grouped (the groups follow the sort), then the grouped list is paged.
   const grouped = React.useMemo(() => (groupRead && !source ? groupRowIndices(rows, ordered, groupRead) : null), [groupRead, source, rows, ordered]);
+  // Flat virtual tables need entries only for the rows in the window.
+  const flat = virtual && !source && !grouped && !hasDetail && !Object.keys(rowHeights).length;
   const all: Entry[] = React.useMemo(() => {
-    if (source) return [];
+    if (source || flat) return [];
     const out: Entry[] = [];
     let pos = 0;
     const push = (index: number) => {
@@ -288,7 +297,7 @@ export function useTable<T extends object>(input: TableConfig<T>): TableComponen
     } else for (const i of shown) push(i);
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [source, shown, grouped, collapsed, expandedSet, hasDetail, rows]);
+  }, [source, flat, shown, grouped, collapsed, expandedSet, hasDetail, rows, config.rowKey]);
   const paged = pageSize > 0 && !virtual && config.total === undefined;
   // A page holds pageSize rows; group headers and detail panels ride along with their rows.
   const pageStarts = React.useMemo(() => {
@@ -307,10 +316,14 @@ export function useTable<T extends object>(input: TableConfig<T>): TableComponen
   }, [paged, all, pageSize, collapsed]);
   const pageCount = pageSize > 0 ? Math.max(1, config.total !== undefined ? Math.ceil(config.total / pageSize) : pageStarts.length) : 1;
   const current = Math.min(Math.max(1, page), pageCount);
-  const entries: Entry[] = paged ? all.slice(pageStarts[current - 1] ?? 0, pageStarts[current] ?? all.length) : all;
+  const entries = React.useMemo(() => paged ? all.slice(pageStarts[current - 1] ?? 0, pageStarts[current] ?? all.length) : all, [paged, all, pageStarts, current]);
   const onPage = paged ? entries.filter((e): e is Extract<Entry, { kind: 'row' }> => e.kind === 'row').map((e) => e.index) : shown;
-  const count = source ? srcCount : entries.length;
-  const entryAt = (i: number): Entry => (source ? { kind: 'remote', pos: i } : entries[i]);
+  const count = source ? srcCount : flat ? shown.length : entries.length;
+  const entryAt = (i: number): Entry => {
+    if (source) return { kind: 'remote', pos: i };
+    if (flat) return { kind: 'row', index: shown[i], pos: i };
+    return entries[i];
+  };
   const rowOf = (e: Entry): Row | undefined => {
     if (e.kind === 'group') return undefined;
     if (e.kind === 'remote') return blocks.current.get(Math.floor(e.pos / blockSize))?.[e.pos % blockSize];
@@ -351,11 +364,11 @@ export function useTable<T extends object>(input: TableConfig<T>): TableComponen
         pending.current.delete(b);
       }
     for (const b of want) {
-      if (blocks.current.has(b) || pending.current.has(b)) continue;
+      if (failedBlocks.current.has(b) || blocks.current.has(b) || pending.current.has(b)) continue;
       const controller = new AbortController();
       pending.current.set(b, controller);
       const from = b * blockSize;
-      void Promise.resolve(source.getRows({ start: from, end: Math.min(from + blockSize, srcCount), sort: [...sorts], filters: [...filters], search, signal: controller.signal }))
+      void Promise.resolve().then(() => controller.signal.aborted ? [] : source.getRows({ start: from, end: Math.min(from + blockSize, srcCount), sort: [...sorts], filters: [...filters], search, signal: controller.signal }))
         .then((res) => {
           if (controller.signal.aborted) return;
           const list = Array.isArray(res) ? (res as readonly Row[]) : (res as { rows: readonly Row[] }).rows;
@@ -366,7 +379,11 @@ export function useTable<T extends object>(input: TableConfig<T>): TableComponen
           if (total !== undefined) setSrcCount(total);
           refresh();
         })
-        .catch(() => undefined)
+        .catch(() => {
+          if (controller.signal.aborted) return;
+          failedBlocks.current.add(b);
+          refresh();
+        })
         .finally(() => {
           if (pending.current.get(b) === controller) pending.current.delete(b);
         });
@@ -429,20 +446,39 @@ export function useTable<T extends object>(input: TableConfig<T>): TableComponen
 
   // Selection: Shift picks the span from the last row picked.
   const selection = config.selection ?? 'none';
-  const visibleKeys = source ? [] : (paged ? onPage : shown).map((i) => keyOf(rows[i], i));
-  const boxState = !visibleKeys.length ? 'none' : visibleKeys.every((k) => selected.includes(k)) ? 'all' : visibleKeys.some((k) => selected.includes(k)) ? 'some' : 'none';
+  const selectedKeys = React.useMemo(() => new Set(selected), [selected]);
+  const visibleKeys = React.useMemo(() => {
+    if (selection !== 'multiple' || source) return [];
+    if (flat) return shown.map((i) => keyOf(rows[i], i));
+    const keys: string[] = [];
+    for (const entry of entries) {
+      if (entry.kind === 'row') keys.push(keyOf(rows[entry.index], entry.index));
+    }
+    return keys;
+  }, [selection, source, flat, shown, entries, rows, config.rowKey]);
+  const boxState = React.useMemo(() => {
+    if (!visibleKeys.length || !selectedKeys.size) return 'none';
+    let count = 0;
+    for (const key of visibleKeys) if (selectedKeys.has(key)) count++;
+    if (count === visibleKeys.length) return 'all';
+    return count ? 'some' : 'none';
+  }, [visibleKeys, selectedKeys]);
+  const toggleAll = () => {
+    const visible = new Set(visibleKeys);
+    setSelected(boxState === 'all' ? selected.filter((k) => !visible.has(k)) : [...new Set([...selected, ...visible])]);
+  };
   React.useEffect(() => {
     if (headerBox.current) headerBox.current.indeterminate = boxState === 'some';
   });
-  const toggleRow = (key: string, pos: number, span: boolean) => {
-    if (selection === 'single') return setSelected(selected.includes(key) ? [] : [key]);
-    if (span && anchor.current !== null && !source) {
-      const [a, b] = anchor.current < pos ? [anchor.current, pos] : [pos, anchor.current];
-      const list = paged ? onPage : shown;
-      const keys = list.slice(a, b + 1).map((i) => keyOf(rows[i], i));
+  const toggleRow = (key: string, span: boolean) => {
+    if (selection === 'single') return setSelected(selectedKeys.has(key) ? [] : [key]);
+    const from = span && anchor.current !== null ? visibleKeys.indexOf(anchor.current) : -1;
+    const to = from < 0 ? -1 : visibleKeys.indexOf(key);
+    if (to >= 0) {
+      const keys = visibleKeys.slice(Math.min(from, to), Math.max(from, to) + 1);
       setSelected([...new Set([...selected, ...keys])]);
-    } else setSelected(selected.includes(key) ? selected.filter((k) => k !== key) : [...selected, key]);
-    anchor.current = pos;
+    } else setSelected(selectedKeys.has(key) ? selected.filter((k) => k !== key) : [...selected, key]);
+    anchor.current = key;
   };
 
   // Editing
@@ -450,9 +486,11 @@ export function useTable<T extends object>(input: TableConfig<T>): TableComponen
     const can = typeof c.editable === 'function' ? c.editable(row) : c.editable;
     if (!can || !config.onCellEdit) return;
     setEditError(null);
+    editId.current++;
     setEditing({ rowKey, key: c.key });
   };
   const commitEdit = (row: Row, c: Col, rowKey: string, value: unknown) => {
+    const attempt = ++editId.current;
     const previous = c.read(row);
     if (value === previous || (toText(value) === toText(previous) && typeof value === typeof previous)) {
       setEditing(null);
@@ -464,6 +502,7 @@ export function useTable<T extends object>(input: TableConfig<T>): TableComponen
       return;
     }
     const finish = (ok: unknown) => {
+      if (attempt !== editId.current) return;
       if (ok === false) setEditError(L.notSaved ?? 'Not saved');
       else {
         setEditing(null);
@@ -473,7 +512,7 @@ export function useTable<T extends object>(input: TableConfig<T>): TableComponen
     };
     try {
       const res = config.onCellEdit?.({ row, rowKey, key: c.key, value, previous });
-      if (res && typeof (res as Promise<unknown>).then === 'function') (res as Promise<unknown>).then(finish, () => setEditError(L.notSaved ?? 'Not saved'));
+      if (res && typeof (res as Promise<unknown>).then === 'function') (res as Promise<unknown>).then(finish, () => finish(false));
       else finish(res);
     } catch {
       setEditError(L.notSaved ?? 'Not saved');
@@ -590,6 +629,47 @@ export function useTable<T extends object>(input: TableConfig<T>): TableComponen
     moveFocus.current = true;
     if (rr >= 0) vr.scrollToRow(rr);
   };
+  const rowAction = (r: number, c: number, col: Col | undefined, event: React.KeyboardEvent<HTMLElement>) => {
+    const key = event.key;
+    const mod = event.ctrlKey || event.metaKey;
+    const e = entryAt(r);
+    const row = rowOf(e);
+    const rowKey = keyOfEntry(e);
+    if (e.kind === 'group' && (key === 'Enter' || key === ' ')) setCollapsed(collapsed.includes(e.group.key) ? collapsed.filter((k) => k !== e.group.key) : [...collapsed, e.group.key]);
+    else if (!row || e.kind === 'detail') return false;
+    else if (key === ' ' && selection !== 'none') toggleRow(rowKey, event.shiftKey);
+    else if ((key === 'Enter' || key === 'F2') && col && col.editable && config.onCellEdit) startEdit(row, col, rowKey);
+    else if (key === 'Enter' && hasDetail && c === leadAt('expand')) toggleExpanded(rowKey);
+    else if (key === 'Enter' && tree && e.kind === 'row' && tree.children[e.index] > 0 && c === lead) toggleExpanded(rowKey);
+    else if (key === 'Enter' && config.onRowAction) config.onRowAction(row, event);
+    else if (mod && key.toLowerCase() === 'c' && col) void navigator.clipboard?.writeText(toText(col.read(row))).catch(() => undefined);
+    else return false;
+    return true;
+  };
+
+  const headerAction = (c: number, col: Col, target: HTMLElement, event: React.KeyboardEvent<HTMLElement>) => {
+    const key = event.key;
+    const flip = ctx.dir === 'rtl' ? -1 : 1;
+    const mod = event.ctrlKey || event.metaKey;
+    if ((key === 'Enter' || key === ' ') && sortable(col)) {
+      setSort(nextSorts(sorts, col.key, event.shiftKey && config.multiSort !== false));
+      return true;
+    }
+    if (key !== 'ArrowLeft' && key !== 'ArrowRight') return false;
+    const dir = (key === 'ArrowRight' ? 1 : -1) * flip;
+    if (mod && event.shiftKey && config.reorderableColumns) {
+      const at = c - lead + dir;
+      if (at >= 0 && at < columns.length) {
+        reorder(col.key, columns[at].key, dir > 0);
+        go(-1, c + dir);
+      }
+      return true;
+    }
+    if (!event.altKey || !resizable(col)) return false;
+    resizeTo(col, target.offsetWidth + 16 * dir, snapshotWidths());
+    return true;
+  };
+
   const onGridKey = (event: React.KeyboardEvent<HTMLElement>) => {
     if (!grid || editing) return;
     const target = (event.target as HTMLElement).closest<HTMLElement>('[data-c]');
@@ -602,17 +682,8 @@ export function useTable<T extends object>(input: TableConfig<T>): TableComponen
     const page = Math.max(1, Math.floor(((scroller.current?.clientHeight ?? 400) - headerHeight) / rowHeight) - 1);
     const key = event.key;
     let used = true;
-    if (r === -1 && col && mod && event.shiftKey && (key === 'ArrowLeft' || key === 'ArrowRight') && config.reorderableColumns) {
-      const dir = (key === 'ArrowRight' ? 1 : -1) * flip;
-      const at = c - lead + dir;
-      if (at >= 0 && at < columns.length) {
-        reorder(col.key, columns[at].key, dir > 0);
-        go(r, c + dir);
-      }
-    } else if (r === -1 && col && event.altKey && (key === 'ArrowLeft' || key === 'ArrowRight') && resizable(col)) {
-      const th = target as HTMLElement;
-      resizeTo(col, th.offsetWidth + (key === 'ArrowRight' ? 16 : -16) * flip, snapshotWidths());
-    } else if (key === 'ArrowRight') go(r, c + flip);
+    if (r === -1 && col && headerAction(c, col, target, event)) return event.preventDefault();
+    if (key === 'ArrowRight') go(r, c + flip);
     else if (key === 'ArrowLeft') go(r, c - flip);
     else if (key === 'ArrowDown') go(r + 1, c, r);
     else if (key === 'ArrowUp') go(r - 1, c, r);
@@ -620,21 +691,7 @@ export function useTable<T extends object>(input: TableConfig<T>): TableComponen
     else if (key === 'End') go(mod ? count - 1 : r, cellCount - 1);
     else if (key === 'PageDown') go(r + page, c);
     else if (key === 'PageUp') go(Math.max(0, r - page), c);
-    else if (r === -1 && col && (key === 'Enter' || key === ' ') && sortable(col)) setSort(nextSorts(sorts, col.key, event.shiftKey && config.multiSort !== false));
-    else if (r >= 0) {
-      const e = entryAt(r);
-      const row = rowOf(e);
-      const rowKey = keyOfEntry(e);
-      if (e.kind === 'group' && (key === 'Enter' || key === ' ')) setCollapsed(collapsed.includes(e.group.key) ? collapsed.filter((k) => k !== e.group.key) : [...collapsed, e.group.key]);
-      else if (!row || e.kind === 'detail') used = false;
-      else if (key === ' ' && selection !== 'none') toggleRow(rowKey, (e as { pos: number }).pos, event.shiftKey);
-      else if ((key === 'Enter' || key === 'F2') && col && col.editable && config.onCellEdit) startEdit(row, col, rowKey);
-      else if (key === 'Enter' && hasDetail && c === leadAt('expand')) toggleExpanded(rowKey);
-      else if (key === 'Enter' && tree && e.kind === 'row' && tree.children[e.index] > 0 && c === lead) toggleExpanded(rowKey);
-      else if (key === 'Enter' && config.onRowAction) config.onRowAction(row, event);
-      else if (mod && key.toLowerCase() === 'c' && col) void navigator.clipboard?.writeText(toText(col.read(row))).catch(() => undefined);
-      else used = false;
-    } else used = false;
+    else used = r >= 0 && rowAction(r, c, col, event);
     if (used) event.preventDefault();
   };
 
@@ -1021,7 +1078,7 @@ export function useTable<T extends object>(input: TableConfig<T>): TableComponen
                   aria-label={L.selectAll ?? 'Select all rows'}
                   checked={boxState === 'all'}
                   disabled={!visibleKeys.length}
-                  onChange={() => setSelected(boxState === 'all' ? selected.filter((k) => !visibleKeys.includes(k)) : [...new Set([...selected, ...visibleKeys])])}
+                  onChange={toggleAll}
                 />
               ) : (
                 <span style={VISUALLY_HIDDEN}>{name === 'select' ? 'Select' : name === 'expand' ? L.expand ?? 'Show details' : L.reorder ?? 'Drag to reorder'}</span>
@@ -1133,6 +1190,20 @@ export function useTable<T extends object>(input: TableConfig<T>): TableComponen
           </React.Fragment>
         );
       if (!row) {
+        const block = Math.floor(r / blockSize);
+        if (failedBlocks.current.has(block)) {
+          return (
+            <tr key={r} aria-rowindex={r + 2} style={{ blockSize: height }}>
+              <td colSpan={span}>
+                {r === Math.max(start, block * blockSize) && (
+                  <button type="button" onClick={() => { failedBlocks.current.delete(block); refresh(); }}>
+                    {L.retry ?? 'Load failed. Retry'}
+                  </button>
+                )}
+              </td>
+            </tr>
+          );
+        }
         // A server row still on its way.
         return (
           <tr key={`p:${index}`} aria-rowindex={r + 2} aria-busy="true" style={{ blockSize: height }} className={cls('pinfold-table__pending')}>
@@ -1144,7 +1215,7 @@ export function useTable<T extends object>(input: TableConfig<T>): TableComponen
           </tr>
         );
       }
-      const on = selected.includes(rowKey);
+      const on = selectedKeys.has(rowKey);
       const open = expandedSet.has(rowKey);
       const depth = tree && e.kind === 'row' ? tree.depth[e.index] : 0;
       const kids = tree && e.kind === 'row' ? tree.children[e.index] : 0;
@@ -1213,7 +1284,7 @@ export function useTable<T extends object>(input: TableConfig<T>): TableComponen
                       onChange={() => undefined}
                       onClick={(event) => {
                         event.stopPropagation();
-                        toggleRow(rowKey, pos, event.shiftKey);
+                        toggleRow(rowKey, event.shiftKey);
                       }}
                     />
                   ) : leadName === 'expand' ? (
@@ -1278,6 +1349,7 @@ export function useTable<T extends object>(input: TableConfig<T>): TableComponen
                 if (isEditing) {
                   const commit = (v: unknown) => commitEdit(row, c, rowKey, v);
                   const cancel = () => {
+                    editId.current++;
                     setEditing(null);
                     setEditError(null);
                     moveFocus.current = true;
@@ -1584,8 +1656,8 @@ export function useTable<T extends object>(input: TableConfig<T>): TableComponen
   };
 
   const api: TableApi = {
-    visibleRows: source ? [] : onPage.map((i) => rows[i]),
-    filteredRows: source ? [] : ordered.map((i) => rows[i]),
+    visibleRows: React.useMemo(() => source ? [] : onPage.map((i) => rows[i]), [source, onPage, rows]),
+    filteredRows: React.useMemo(() => source ? [] : ordered.map((i) => rows[i]), [source, ordered, rows]),
     sort: sorts,
     filters,
     search,

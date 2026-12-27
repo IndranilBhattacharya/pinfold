@@ -74,6 +74,7 @@ export function useCalendar(input: CalendarConfig): CalendarComponent {
   const viewUnit = (d: IsoDate) => (view === 'month' ? monthStart(d) : view === 'year' ? yearStart(d) : d);
   const mounted = useMounted();
   // Today only after mount: the server's day may not be the reader's.
+  const locale = config.locale ?? (mounted ? undefined : 'en-US');
   const today = mounted ? todayIso() : '';
   const [value, setValue] = useControllableState<unknown>({ value: config.value === undefined ? undefined : config.value ?? null, defaultValue: config.defaultValue ?? (mode === 'multiple' ? [] : null) });
   // Any shape of value reads as days (a day given to a range is a one-day range); only real days count.
@@ -98,7 +99,7 @@ export function useCalendar(input: CalendarConfig): CalendarComponent {
   }
 
   const count = days ? config.months ?? 1 : 1;
-  const weekStart = config.weekStart ?? localeWeekStart(config.locale);
+  const weekStart = config.weekStart ?? localeWeekStart(locale);
   const state: CalendarState = { mode, size: config.size ?? ctx.size, tone: config.tone ?? ctx.tone, month, granularity, view };
   const labels = config.labels ?? {};
   const blockedDays = React.useMemo(() => new Set((config.disabledDates ?? []).filter((d): d is IsoDate => typeof d === 'string')), [config.disabledDates]);
@@ -117,7 +118,7 @@ export function useCalendar(input: CalendarConfig): CalendarComponent {
   const endRule = React.useMemo(
     () =>
       mode === 'range' && pending && days
-        ? rangeEndRule(pending, { minDays: config.minDays, maxDays: config.maxDays, allowed: baseAllowed, spanDisabled: config.allowDisabledInRange })
+        ? rangeEndRule(pending, { minDays: config.minDays, maxDays: config.maxDays, allowed: baseAllowed, spanDisabled: config.allowDisabledInRange || !own })
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [pending, mode, days, config.minDays, config.maxDays, config.allowDisabledInRange, config.min, config.max, rule, blockedDays, config.disabledWeekdays],
@@ -129,7 +130,7 @@ export function useCalendar(input: CalendarConfig): CalendarComponent {
     return endRule ? d === pending || endRule(d) : true;
   };
   const fmt = React.useMemo(() => {
-    const make = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(config.locale, { timeZone: 'UTC', ...o });
+    const make = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale, { timeZone: 'UTC', ...o });
     return {
       title: make({ month: 'long', year: 'numeric' }),
       year: make({ year: 'numeric' }),
@@ -139,7 +140,7 @@ export function useCalendar(input: CalendarConfig): CalendarComponent {
       long: make({ weekday: 'long' }),
       day: make({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
     };
-  }, [config.locale]);
+  }, [locale]);
   const years = React.useMemo(() => {
     const now = yearOf(todayIso());
     const [lo, hi] = config.yearRange ?? [config.min ? yearOf(config.min) : now - 100, config.max ? yearOf(config.max) : now + 20];
@@ -184,6 +185,10 @@ export function useCalendar(input: CalendarConfig): CalendarComponent {
   };
   const applyPreset = (v: IsoDate | CalendarRange) => {
     const range = typeof v === 'string' ? { start: v, end: v } : v;
+    if (!baseAllowed(range.start) || !baseAllowed(range.end)) return;
+    if (mode === 'range' && granularity === 'day' && !rangeEndRule(range.start, {
+      minDays: config.minDays, maxDays: config.maxDays, allowed: baseAllowed, spanDisabled: config.allowDisabledInRange || !own,
+    })(range.end)) return;
     setPending(null);
     setHover(null);
     if (mode === 'single') commit(unit(range.start));

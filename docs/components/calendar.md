@@ -60,3 +60,7 @@ Month and year pickers are grids of twelve buttons, three to a row: arrows move 
 - Each day is a button named by its full date; chosen days' cells have `aria-selected`; today
   has `aria-current="date"`, set only in the browser (the server's day may not be the reader's).
 - Days that cannot be chosen stay focusable with `aria-disabled`, and are struck through.
+
+## Server rendering
+
+Pass the same explicit locale on server and client for immediate localized output. Without a locale the initial render uses en-US, then switches to the browser's locale after hydration.

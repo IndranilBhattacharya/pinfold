@@ -231,6 +231,8 @@ export interface TableColumnState {
 export interface TableDataSource<T> {
   /** How many rows match. A fetch may update it (`{ rows, rowCount }`). */
   rowCount: number;
+  /** Change this key to discard remote blocks when the source changes. */
+  cacheKey?: string;
   /**
    * Rows `start` to `end` (end excluded) in the given order and filters. Return them, or a promise.
    * Aborted when the request is no longer needed (scrolled past, sort or filters changed).
@@ -320,6 +322,8 @@ export interface TableLabels {
   pageSize?: string;
   /** A cell edit was refused. @default 'Not saved' */
   notSaved?: string;
+  /** Retry a failed block of remote rows. */
+  retry?: string;
   /** Each column's menu button and panel. Default "<header> column". */
   columnMenu?: (header: string) => string;
   /** @default 'Sort' */

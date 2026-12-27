@@ -2,6 +2,8 @@
 
 /** Lower case without accents, so "Zurich" finds "Zürich" and "cafe" finds "Café". */
 export function foldText(text: string): string {
+  // ASCII without capital I needs neither decomposition nor locale-specific casing.
+  if (!/I|[^\x00-\x7f]/.test(text)) return text.toLowerCase();
   return text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLocaleLowerCase();
 }
 
@@ -83,6 +85,7 @@ export function inactiveComboboxOptions(config: { multiple?: boolean; loadItems?
     const why = 'no chips are drawn with `chipsPlacement: "none"`.';
     Object.assign(out, { maxChips: why, chipVariant: why });
   }
+  if (!config.loadItems) out.cacheKey = 'only used with `loadItems`.';
   if (!config.loadItems && !config.onSearch) out.debounce = 'only used with `loadItems` or `onSearch`.';
   if (config.loadItems) {
     const why = 'your own `items` only: `loadItems` pages by returning `{ items, hasMore }`.';

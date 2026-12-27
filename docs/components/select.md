@@ -84,3 +84,7 @@ Inactive (`inactiveSelectOptions`): `display`, `maxChips`, `chipVariant`, `onRem
 - Keys: Enter / Space / arrows open; arrows, Home, End, PageUp, PageDown move; letters jump; Enter
   or Space chooses; Escape or Alt+ArrowUp closes; Tab chooses the active row and moves on.
 - The list renders only in the browser (never in server HTML) and joins the top layer.
+
+## Large option lists
+
+Keep the items array stable while navigating. Named fields keep their complete native list for autofill. Large unnamed lists mirror only the current selection. Use a paged Combobox for very large searchable datasets. Open popups follow their trigger as the viewport shrinks.

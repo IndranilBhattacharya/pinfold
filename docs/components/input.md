@@ -153,3 +153,16 @@ function SignUp() {
 - `type: 'number'`: spinners and locale parsing are a poor fit. Use the Number field.
 - `type: 'date'`: use the Date picker.
 - A strength meter for passwords: rules differ per product; put a Progress in `description`.
+
+## Formik and React Hook Form
+
+Use `bindInput` from `@pinfold/react/input` when a form library expects DOM events. The adapter routes change, blur and the field ref through the native slot. Pinfold's own `onChange` receives the string first.
+
+```tsx
+import { Input, bindInput } from '@pinfold/react/input'
+
+<Input label="Email" {...bindInput(formik.getFieldProps('email'))} />
+<Input label="City" {...bindInput(form.register('city'))} />
+```
+
+Supply string initial values. Synchronous validators run even on an untouched field at native submission. When a validator returns a promise, await the controller's `validate()` in your submit handler. Native submit cannot wait for promises.

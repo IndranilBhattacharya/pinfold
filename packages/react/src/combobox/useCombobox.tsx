@@ -1,7 +1,8 @@
+import { useFormReset } from '../form-reset';
 import * as React from 'react';
 import { useScrollArrows } from '../scroll-arrows';
 import { cn, dataAttr, dimensionVars, foldText, inactiveComboboxOptions, matchesQuery, mergeProps, toggleValue, warnOnce, type PropsBag, radiusProps } from '@pinfold/core';
-import { useControllableState, useIsomorphicLayoutEffect } from '../hooks';
+import { useControllableState } from '../hooks';
 import { usePinfold } from '../provider';
 import { usePinfoldComponent } from '../component';
 import { mergeConfig } from '../preset';
@@ -28,12 +29,17 @@ const ROW_ROLE = { listbox: 'option', grid: 'row', tree: 'treeitem', dialog: und
  * Precedence: this config, then `defaults.combobox`, then the provider (size, tone), then the library default.
  */
 export function useCombobox<V extends string = string>(input: ComboboxConfig<V>): ComboboxComponent {
+  return useComboboxState(input);
+}
+
+// A tag receives a loader identity from its parent. A hook may create an inline function on each internal update.
+export function useComboboxState<V extends string = string>(input: ComboboxConfig<V>, scope?: unknown): ComboboxComponent {
   const ctx = usePinfold();
   const own = input as unknown as ComboboxConfig;
   const config = ctx.defaults.combobox ? (mergeConfig<ComboboxConfig>(ctx.defaults.combobox as ComboboxConfig, own) as ComboboxConfig) : own;
   const multiple = !!config.multiple;
   const [rawValue, setRawValue] = useControllableState<unknown>({ value: config.value === undefined ? undefined : config.value ?? null, defaultValue: config.defaultValue ?? (multiple ? [] : null) });
-  const value = asList(rawValue);
+  const value = React.useMemo(() => asList(rawValue), [rawValue]);
   // What validation reads: the value as of the last commit, before React has re-rendered.
   const current = React.useRef(value);
   current.current = value;
@@ -51,22 +57,35 @@ export function useCombobox<V extends string = string>(input: ComboboxConfig<V>)
   const open = isOpen && !disabled;
   // Chosen values keep their labels when the fetched rows change (and created ones have none).
   const known = React.useRef(new Map<string, Row>());
-  const [query, setQueryState] = useControllableState<string>({
+  const local = React.useMemo(() => toRows(config.items), [config.items]);
+  const [draft, setQueryState] = useControllableState<string>({
     value: config.inputValue,
-    defaultValue: config.defaultInputValue ?? (!multiple && value[0] ? toRows(config.items).find((r) => r.value === value[0])?.text ?? value[0] : ''),
+    defaultValue: config.defaultInputValue ?? (!multiple && value[0] ? local.find((r) => r.value === value[0])?.text ?? value[0] : ''),
   });
   // Typed since the last choice: the rows filter only then (a chosen label shows every row).
   const [editing, setEditing] = React.useState(() => {
     const given = config.inputValue ?? config.defaultInputValue;
-    const chosen = value[0] ? toRows(config.items).find((r) => r.value === value[0])?.text ?? value[0] : '';
+    const chosen = value[0] ? local.find((r) => r.value === value[0])?.text ?? value[0] : '';
     return !!given && (multiple || given !== chosen);
   });
-  const typed = editing || multiple ? query : '';
-  const remote = useAsyncRows<ListItem | string>({ load: config.loadItems as never, query: typed, active: open || !!typed, debounce: config.debounce ?? 250 });
-  const all = toRows(async ? remote.items : config.items);
-  for (const r of all) known.current.set(r.value, r);
-  const rowOf = (v: string) => all.find((r) => r.value === v) ?? known.current.get(v);
+  const typed = editing || multiple ? draft : '';
+  const remote = useAsyncRows<ListItem | string>({ load: config.loadItems as never, scope: async ? config.cacheKey ?? scope : undefined, query: typed, active: open || !!typed, debounce: config.debounce ?? 250 });
+  const all = React.useMemo(() => async ? toRows(remote.items) : local, [async, remote.items, local]);
+  React.useEffect(() => {
+    const chosen = new Set(value);
+    for (const key of known.current.keys()) if (!chosen.has(key)) known.current.delete(key);
+    if (chosen.size) for (const row of all) if (chosen.has(row.value)) known.current.set(row.value, row);
+  }, [value, all]);
+  const index = React.useMemo(() => multiple && value.length > 1 ? new Map(all.map((r) => [r.value, r])) : null, [all, multiple, value.length > 1]);
+  const rowOf = (v: string) => (index ? index.get(v) : all.find((r) => r.value === v)) ?? known.current.get(v);
   const labelOf = (v: string) => rowOf(v)?.text ?? v;
+  const query = editing || multiple || config.inputValue !== undefined ? draft : value.length ? labelOf(value[0]) : '';
+  useFormReset(text, () => {
+    if (config.value === undefined) setRawValue(config.defaultValue ?? (multiple ? [] : null));
+    if (config.inputValue === undefined) setQueryState(config.defaultInputValue ?? '');
+    setEditing(!!config.defaultInputValue);
+    if (config.open === undefined) setOpenState(false);
+  });
   const popup = React.useRef<HTMLDivElement | null>(null);
   const arrows = useScrollArrows(popup, config.scrollArrows !== false && !config.renderList, open);
   const control = React.useRef<HTMLDivElement | null>(null);
@@ -81,11 +100,17 @@ export function useCombobox<V extends string = string>(input: ComboboxConfig<V>)
 
   // Fetched rows are already the results: they are not filtered again.
   const inList = config.selectedInList ?? 'check';
-  const shown = all
-    .filter((r) => matchesQuery(r.text, typed, config.filter ?? (async ? 'none' : 'contains')))
-    .filter((r) => !(multiple && inList === 'hide' && value.includes(r.value)))
-    .map((r) => (multiple && inList === 'disable' && value.includes(r.value) ? { ...r, disabled: true } : r));
-  const exact = all.some((r) => foldText(r.text) === foldText(query.trim()));
+  const shown = React.useMemo(() => {
+    const filter = config.filter ?? (async ? 'none' : 'contains');
+    const needle = foldText(typed.trim());
+    const filtered = !needle || filter === 'none' ? all : all.filter((r) =>
+      filter === 'contains' ? foldText(r.text).includes(needle) : matchesQuery(r.text, typed, filter));
+    if (!multiple || !value.length || inList === 'check') return filtered;
+    const selected = new Set(value);
+    if (inList === 'hide') return filtered.filter((r) => !selected.has(r.value));
+    return filtered.map((r) => selected.has(r.value) ? { ...r, disabled: true } : r);
+  }, [all, typed, config.filter, async, multiple, value, inList]);
+  const exact = config.allowCustom && all.some((r) => foldText(r.text) === foldText(query.trim()));
   const createRow: Row | null = config.allowCustom && query.trim() && !exact && !(multiple && value.includes(query.trim()))
     ? { value: query.trim(), label: config.labels?.create ? config.labels.create(query.trim()) : `Add "${query.trim()}"`, text: query.trim(), disabled: false, data: query.trim() }
     : null;
@@ -213,10 +238,7 @@ export function useCombobox<V extends string = string>(input: ComboboxConfig<V>)
   }, [query, open]); // eslint-disable-line react-hooks/exhaustive-deps
   // Chips under the field stay in view while the list is open: it opens under them.
   const chipsBox = React.useRef<HTMLDivElement | null>(null);
-  useFloating({ open: open && mounted, anchor: () => (placement === 'below' && chipsBox.current) || control.current, floating: popup, placement: config.placement ?? 'bottom-start', offset: config.offset ?? 6, key: value.length });
-  useIsomorphicLayoutEffect(() => {
-    if (open && control.current && popup.current) popup.current.style.minWidth = `${control.current.offsetWidth}px`;
-  }, [open]);
+  useFloating({ open: open && mounted, anchor: () => (placement === 'below' && chipsBox.current) || control.current, floating: popup, placement: config.placement ?? 'bottom-start', offset: config.offset ?? 6, key: value.length, matchWidth: true });
   useOverlayLayer(
     open,
     (node) => !!control.current?.contains(node) || !!popup.current?.contains(node),
@@ -422,9 +444,18 @@ export function useCombobox<V extends string = string>(input: ComboboxConfig<V>)
       getRowProps,
       close: () => setOpen(false),
     });
-    const status = rows.length ? undefined : loading ? config.labels?.loading ?? 'Loading…' : async && remote.failed ? config.labels?.error ?? 'Could not load results' : config.labels?.empty ?? 'No results';
-    const pending = (loading || loadingMore) && rows.length ? slot('loadMore', loadingMore ? config.labels?.loadingMore ?? 'Loading more…' : config.labels?.loading ?? 'Loading…', 'div', { role: 'presentation', 'data-pending': '' }, 'pinfold-select__empty') : null;
-    const body = custom ? (
+    const loadingLabel = config.labels?.loading ?? 'Loading…';
+    const pendingLabel = loadingMore ? config.labels?.loadingMore ?? 'Loading more…' : loadingLabel;
+    let status: React.ReactNode;
+    if (!rows.length) {
+      if (loading) status = loadingLabel;
+      else if (async && remote.failed) status = config.labels?.error ?? 'Could not load results';
+      else status = config.labels?.empty ?? 'No results';
+    }
+    const pending = (loading || loadingMore) && rows.length
+      ? slot('loadMore', pendingLabel, 'div', { role: 'presentation', 'data-pending': '' }, 'pinfold-select__empty')
+      : null;
+    const renderBody = () => custom ? (
       <>
         {config.renderList!(listCtx())}
         {loadingMore ? pending : null}
@@ -536,9 +567,9 @@ export function useCombobox<V extends string = string>(input: ComboboxConfig<V>)
           { ref: control, onClick: () => text.current?.focus() },
         )}
         {placement === 'below' ? chipGroup : null}
-        {(multiple ? value : value.slice(0, 1)).map((v) => (config.name ? <input key={v} type="hidden" name={config.name} value={v} /> : null))}
+        {(multiple ? value : value.slice(0, 1)).map((v) => (config.name ? <input key={v} type="hidden" disabled={disabled} name={config.name} value={v} /> : null))}
         {open && mounted
-          ? slot('popup', body, 'div', {
+          ? slot('popup', renderBody(), 'div', {
               ref: popup,
               id: listId,
               role: popupRole,
@@ -566,7 +597,10 @@ export function useCombobox<V extends string = string>(input: ComboboxConfig<V>)
     setValue: (next) => {
       current.current = [...next];
       setRawValue(multiple ? [...next] : next[0] ?? null);
-      if (!multiple) setQueryState(next[0] ? labelOf(next[0]) : '');
+      if (!multiple) {
+        setEditing(false);
+        setQueryState(next[0] ? labelOf(next[0]) : '');
+      }
     },
     clear: () => clear(),
     loadMore,

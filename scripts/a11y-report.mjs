@@ -393,6 +393,7 @@ for (const scheme of ['light', 'dark']) {
   const page = await open();
   const names = ['accordion', 'button', 'spinner', 'separator', 'kbd', 'skeleton', 'badge', 'alert', 'avatar', 'card', 'progress', 'tooltip', 'popover', 'dialog', 'menu', 'toast', 'input', 'checkbox', 'radio', 'switch', 'toggle', 'toolbar', 'slider', 'number', 'otp', 'tabs', 'breadcrumb', 'pagination', 'stepper', 'select', 'tags', 'command', 'calendar', 'datepicker', 'table', 'rating', 'timeline', 'empty', 'carousel', 'resizable', 'sidebar', 'navmenu', 'colorpicker', 'scrollarea', 'appshell', 'navbar', 'cursor', 'treeview', 'fileupload', 'tour'];
   const missing = await page.evaluate((list) => list.filter((n) => !document.querySelector(`.pinfold-${n}`)), names);
+  if (!await page.locator('.pinfold-select input[role="combobox"]').count()) missing.push('combobox');
   check('Every component is on the page that axe checks', missing.length === 0, missing.join(', '));
   await page.close();
 }
@@ -507,7 +508,7 @@ await browser.close();
 const failed = results.checks.filter((c) => !c.pass);
 const violations = Object.values(results.axe).flatMap((r) => r.violations);
 const md = [
-  '# Accessibility report: accordion, button, spinner, separator, kbd, skeleton, badge, alert, avatar, card, progress, tooltip, popover, dialog, menu, toast, input, checkbox, radio, switch, toggle, toolbar, slider, number field, one-time code, tabs, breadcrumb, pagination, stepper, select, combobox, tag group, command, calendar, date picker, table, rating, timeline, empty, carousel, resizable, sidebar, navigation menu, color picker',
+  '# Accessibility report: accordion, button, spinner, separator, kbd, skeleton, badge, alert, avatar, card, progress, tooltip, popover, dialog, menu, toast, input, checkbox, radio, switch, toggle, toolbar, slider, number field, one-time code, tabs, breadcrumb, pagination, stepper, select, combobox, tag group, command, calendar, date picker, table, rating, timeline, empty, carousel, resizable, sidebar, navigation menu, color picker, scroll area, app shell, navbar, cursor, tree view, file upload, tour',
   '',
   `Generated ${new Date().toISOString()} by \`scripts/a11y-report.mjs\` on the built packages, in Chromium.`,
   `Pattern: ${accordionMeta.pattern}`,

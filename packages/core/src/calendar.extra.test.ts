@@ -29,6 +29,11 @@ describe('calendar: weeks, presets, range rules, times', () => {
     expect(end('2026-11-13')).toBe(true);
     expect(end('2026-11-15')).toBe(false); // past the booked night
     expect(end('2026-11-07')).toBe(true); // backwards, 4 days
+    const long = rangeEndRule('2026-11-10', { allowed: (d) => d !== '2030-01-01' && d !== '2021-01-01' });
+    expect(long('2031-01-01')).toBe(false);
+    expect(long('2029-12-31')).toBe(true);
+    expect(long('2020-01-01')).toBe(false);
+    expect(long('2021-01-02')).toBe(true);
     const spanning = rangeEndRule('2026-11-10', { allowed: (d) => !booked.has(d), spanDisabled: true });
     expect(spanning('2026-11-20')).toBe(true);
   });

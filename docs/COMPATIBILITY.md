@@ -20,3 +20,17 @@ ESM + CJS + `.d.ts`, with `typesVersions` and a stub folder per subpath.
 - **React 16 and 17.** `npx pinfold doctor` detects them and links to the upgrade guide.
 - **Browsers without `@layer`.** Every rule inside a layer is ignored there, so components would render unstyled.
 - **Script tags with a UMD bundle.** An ESM CDN such as esm.sh works instead.
+
+## React form and query libraries
+
+Use the [Input adapter](components/input.md#formik-and-react-hook-form) for Formik getFieldProps and React Hook Form register. With Controller, forward the field ref to the native slot for focus management. For a TanStack Query result, pass its current array to Table.
+
+```tsx
+<Controller name="email" control={form.control}
+  render={({ field: { ref, ...field } }) =>
+    <Input label="Email" {...field} slotProps={{ input: { ref } }} />
+  } />
+<Table label="Results" rows={query.data ?? []} columns={['title']} />
+```
+
+Replace arrays immutably. Keep query keys scoped to the current dataset and pass a matching string cacheKey for remote Combobox or Table loaders.

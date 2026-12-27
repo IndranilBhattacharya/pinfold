@@ -107,10 +107,21 @@ export function useInput(input: InputConfig): InputComponent {
   };
   const clear = () => {
     const el = node.current;
+    if (el && config.slotProps?.input?.onChange && el.value) {
+      // Let React and registered native handlers observe the same edit.
+      const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')?.set;
+      if (setter) {
+        setter.call(el, '');
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        config.onClear?.();
+        el.focus();
+        return;
+      }
+    }
     if (el && !controlled) el.value = '';
     setFilled(false);
     setLength(0);
-    if (el) field.revalidate(el);
+    if (el) field.revalidate(el, '');
     fit();
     config.onChange?.('');
     config.onClear?.();

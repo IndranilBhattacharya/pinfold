@@ -1,3 +1,4 @@
+import { useFormReset } from '../form-reset';
 import * as React from 'react';
 import { cn, dataAttr, dimensionVars, inactiveToggleOptions, mergeProps, nextIndexFromKey, warnOnce, type PropsBag, radiusProps } from '@pinfold/core';
 import { useControllableState, useId } from '../hooks';
@@ -47,6 +48,12 @@ export function useToggle(input: ToggleConfig): ToggleComponent {
 
   const [pressed, setPressed] = useControllableState<boolean>({ value: config.pressed, defaultValue: config.defaultPressed ?? false });
   const [selected, setSelected] = useControllableState<readonly string[]>({ value: config.value, defaultValue: config.defaultValue ?? NONE });
+  useFormReset(list, () => {
+    if (config.value === undefined) setSelected(config.defaultValue ?? NONE);
+  });
+  useFormReset(self, () => {
+    if (config.pressed === undefined) setPressed(config.defaultPressed ?? false);
+  });
   const value = group ? [...selected] : pressed ? ['on'] : [];
   const state: ToggleState = { variant: config.variant ?? 'segmented', size: config.size ?? ctx.size, tone: config.tone ?? ctx.tone, group, value };
   // A single selection draws one indicator that slides to the selected button (every variant).
@@ -188,7 +195,7 @@ export function useToggle(input: ToggleConfig): ToggleComponent {
           'div',
           { ref: list, onKeyDown },
         )}
-        {config.name ? selected.map((v) => <input key={v} type="hidden" name={config.name} value={v} />) : null}
+        {config.name ? selected.map((v) => <input key={v} type="hidden" disabled={config.disabled} name={config.name} value={v} />) : null}
       </>
     );
     return renderSlot(config, 'root', root, state, content, (p, c) => <div {...p}>{c}</div>) as React.ReactElement;

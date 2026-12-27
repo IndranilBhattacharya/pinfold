@@ -250,7 +250,17 @@ export function filterRowIndices<T>(
       }
       if (!pass) continue;
     }
-    if (words.length) {
+    if (words.length === 1 && !words[0].includes('\u0000')) {
+      const word = words[0];
+      let found = false;
+      for (const read of searched) {
+        if (foldText(toText(read(row))).includes(word)) {
+          found = true;
+          break;
+        }
+      }
+      if (!found) continue;
+    } else if (words.length) {
       let text = '';
       for (const read of searched) text += foldText(toText(read(row))) + '\u0000';
       if (!words.every((w) => text.includes(w))) continue;
@@ -300,8 +310,7 @@ function sortKeys<T>(rows: readonly T[], indices: readonly number[], col: GridCo
  * empties last whatever the direction. A column's own `compare` is used as is.
  */
 export function sortRowIndices<T>(rows: readonly T[], indices: readonly number[], sorts: readonly TableSort[], columns: readonly GridColumnRule<T>[]): number[] {
-  const out = [...indices];
-  if (!sorts.length) return out;
+  if (!sorts.length) return [...indices];
   const byKey = new Map(columns.map((c) => [c.key, c]));
   const plans = sorts.map((s) => {
     const col = byKey.get(s.key);
@@ -318,6 +327,11 @@ export function sortRowIndices<T>(rows: readonly T[], indices: readonly number[]
       return (x - y) * sign;
     };
   });
+  const out = [...indices];
+  if (plans.length === 1) {
+    const compare = plans[0];
+    return out.sort((a, b) => compare(a, b) || a - b);
+  }
   out.sort((a, b) => {
     for (const cmp of plans) {
       const c = cmp(a, b);

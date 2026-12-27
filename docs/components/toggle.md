@@ -102,3 +102,7 @@ button can carry anything: a count, an avatar, a dot.
 |---|---|---|---|
 | `Toggle`, `ToggleGroup type` | `ButtonGroup`, `Tabs` | `ToggleButton(Group) exclusive` | `items`, `selection` |
 | | `Tabs variant="solid"` (segmented) | | `variant: 'segmented' \| 'solid' \| 'soft' \| 'outline' \| 'ghost'`, a sliding selection in each |
+
+## Native forms
+
+Reset restores the uncontrolled default selection. Disabled toggles contribute no values to FormData. With a controlled value, restore the selection in your form's reset handler.

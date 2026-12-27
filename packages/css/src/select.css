@@ -178,6 +178,7 @@
     --pinfold-sel-row: 2.25rem;
     z-index: var(--pinfold-z-dropdown);
     box-sizing: border-box;
+    min-inline-size: min(var(--pinfold-overlay-anchor-width, 0px), calc(100vw - 1rem));
     max-inline-size: calc(100vw - 1rem);
     max-block-size: min(var(--pinfold-select-max-height, 18rem), calc(100dvh - 1rem));
     padding: var(--pinfold-space-1);

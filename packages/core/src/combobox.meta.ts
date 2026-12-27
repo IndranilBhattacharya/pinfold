@@ -30,6 +30,7 @@ export const comboboxMeta: ComponentMeta = {
     inputValue: { type: 'string', description: 'What is typed, controlled.', group: 'data' },
     defaultInputValue: { type: 'string', default: '', description: 'What is typed at first.', group: 'data' },
     onInputChange: { type: 'function', description: '`(text) => void` on every keystroke: fetch matching `items` here for a server search.', group: 'events' },
+    cacheKey: { type: 'string', description: 'Change this key to discard remote pages when the source changes.', group: 'behaviour' },
     loadItems: {
       type: 'function',
       description:

@@ -37,12 +37,21 @@ export function ariaAttr(condition: unknown): 'true' | undefined {
 }
 
 export function composeRefs<T>(...refs: Array<Ref<T> | undefined>) {
+  // React 18 and 19 both detach a void-returning callback with null.
+  const cleanups = new Map<number, () => void>();
   return (node: T | null) => {
-    for (let i = 0; i < refs.length; i++) {
-      const ref = refs[i];
-      if (typeof ref === 'function') ref(node);
-      else if (ref) ref.current = node;
-    }
+    refs.forEach((ref, i) => {
+      const dispose = cleanups.get(i);
+      if (dispose) {
+        cleanups.delete(i);
+        dispose();
+        if (node === null) return;
+      }
+      if (typeof ref === 'function') {
+        const result: unknown = ref(node);
+        if (node !== null && typeof result === 'function') cleanups.set(i, result as () => void);
+      } else if (ref) ref.current = node;
+    });
   };
 }
 

@@ -139,6 +139,8 @@ interface ComboboxShared<V extends string> extends Omit<FieldConfig, 'error'>, O
    * scrolls near its end.
    */
   loadItems?: LoadItems<ListItem<V> | V>;
+  /** Change this key to discard remote pages when the source changes. */
+  cacheKey?: string;
   /** Milliseconds `loadItems` and `onSearch` wait after the last keystroke. @default 250 */
   debounce?: number;
   /** Your own `items` have a next page: `onLoadMore` runs as the list scrolls near its end. @default false */

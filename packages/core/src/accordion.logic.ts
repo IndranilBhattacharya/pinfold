@@ -173,7 +173,7 @@ export interface AccordionAppearanceInput {
   disabled?: boolean;
 }
 
-const ZERO = /^0*\.?0*(px|rem|em|%|vh|vw)?$/;
+const ZERO = /^(?:0+(?:\.0*)?|\.0+)(px|rem|em|%|vh|vw)?$/;
 
 /** Whether the rows touch. The card and ghost variants default to no gap; separated and filled to a small one. */
 export function accordionRowsJoined(variant: AccordionVariantName = 'solid', gap?: unknown): boolean {

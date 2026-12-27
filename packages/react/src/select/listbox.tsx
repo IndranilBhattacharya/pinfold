@@ -93,8 +93,15 @@ export function rowContext(row: Row, index: number, selected: boolean, active: b
 export function toRows(items: ReadonlyArray<ListItem | string> | undefined): Row[] {
   const rows = (items ?? []).map(toRow);
   // Rows of one group sit together, in the order the groups first appear.
-  const order = [...new Set(rows.map((r) => r.group ?? ''))];
-  return order.length > 1 ? order.flatMap((g) => rows.filter((r) => (r.group ?? '') === g)) : rows;
+  if (!rows.some((row) => row.group)) return rows;
+  const groups = new Map<string, Row[]>();
+  for (const row of rows) {
+    const key = row.group ?? '';
+    const group = groups.get(key);
+    if (group) group.push(row);
+    else groups.set(key, [row]);
+  }
+  return Array.from(groups.values()).flat();
 }
 
 /** The text with the parts that match the query wrapped in <mark>. */
@@ -128,7 +135,7 @@ interface ListNavOptions {
 export function useListNav({ rows, open, selected, listId }: ListNavOptions) {
   const [active, setActive] = React.useState(-1);
   const typed = React.useRef({ text: '', at: 0 });
-  const disabled = rows.map((r) => r.disabled);
+  const disabled = React.useMemo(() => rows.map((r) => r.disabled), [rows]);
   const id = (i: number) => `${listId}-option-${i}`;
 
   // Opening puts the active row on the selected one, else the first that can be chosen.
@@ -251,12 +258,6 @@ export function avatarNode(avatar: React.ReactNode): React.ReactNode {
 
 /** The rows, in groups when they have them. Pointer down keeps focus on the trigger. */
 export function renderRows(o: RenderOptions): React.ReactNode {
-  const groups: Array<{ name?: string; rows: Array<[Row, number]> }> = [];
-  o.rows.forEach((row, i) => {
-    const last = groups[groups.length - 1];
-    if (last && last.name === row.group) last.rows.push([row, i]);
-    else groups.push({ name: row.group, rows: [[row, i]] });
-  });
   const option = ([row, i]: [Row, number]) => {
     const isSelected = o.selected.includes(row.value);
     const label = o.query && typeof row.label === 'string' ? highlight(row.label, o.query, o.unstyled ? undefined : 'pinfold-select__match') : row.label;
@@ -310,6 +311,12 @@ export function renderRows(o: RenderOptions): React.ReactNode {
       </>
     );
   }
+  const groups: Array<{ name?: string; rows: Array<[Row, number]> }> = [];
+  o.rows.forEach((row, i) => {
+    const last = groups[groups.length - 1];
+    if (last && last.name === row.group) last.rows.push([row, i]);
+    else groups.push({ name: row.group, rows: [[row, i]] });
+  });
   const body =
     o.status != null
       ? o.slot('empty', o.status, 'div', { role: 'presentation' })
@@ -369,6 +376,7 @@ const asPage = <T,>(out: ReadonlyArray<T> | ListPage<T>): ListPage<T> => (Array.
 
 interface AsyncRowsOptions<T> {
   load: LoadItems<T> | undefined;
+  scope?: unknown;
   query: string;
   /** Fetch now (the list is open, or something is typed). */
   active: boolean;
@@ -380,7 +388,7 @@ interface AsyncRowsOptions<T> {
  * Rows from `loadItems`: debounced per query, a request that is no longer needed is aborted, pages
  * are cached per query (the oldest of 30 queries goes first), and `loadMore()` appends the next page.
  */
-export function useAsyncRows<T>({ load, query, active, debounce }: AsyncRowsOptions<T>) {
+export function useAsyncRows<T>({ load, query, active, debounce, scope = !!load }: AsyncRowsOptions<T>) {
   const [loaded, setLoaded] = React.useState<Loaded<T> | null>(null);
   const [fetching, setFetching] = React.useState(false);
   const [fetchingMore, setFetchingMore] = React.useState(false);
@@ -391,7 +399,7 @@ export function useAsyncRows<T>({ load, query, active, debounce }: AsyncRowsOpti
   const more = React.useRef<AbortController | null>(null);
   const latest = React.useRef(loaded);
   latest.current = loaded;
-  const on = !!load;
+  const source = React.useRef(scope);
 
   const remember = (entry: Loaded<T>) => {
     cache.current.delete(entry.query);
@@ -401,6 +409,17 @@ export function useAsyncRows<T>({ load, query, active, debounce }: AsyncRowsOpti
 
   React.useEffect(() => {
     const run = loader.current;
+    // A cache hit has no timer cleanup, but it may still have started paging.
+    more.current?.abort();
+    more.current = null;
+    setFetchingMore(false);
+    if (source.current !== scope) {
+      source.current = scope;
+      cache.current.clear();
+      setLoaded(null);
+      setFetching(false);
+      setFailed(false);
+    }
     if (!run || !active) return;
     const hit = cache.current.get(query);
     if (hit) {
@@ -436,7 +455,7 @@ export function useAsyncRows<T>({ load, query, active, debounce }: AsyncRowsOpti
       more.current = null;
       setFetchingMore(false);
     };
-  }, [query, active, on]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [query, active, scope, debounce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   React.useEffect(() => () => more.current?.abort(), []);
 
@@ -444,7 +463,7 @@ export function useAsyncRows<T>({ load, query, active, debounce }: AsyncRowsOpti
   const loadMore = () => {
     const run = loader.current;
     const now = latest.current;
-    if (!run || !now || !now.hasMore || more.current || now.query !== query) return;
+    if (source.current !== scope || !run || !now || !now.hasMore || more.current || now.query !== query) return;
     const controller = new AbortController();
     more.current = controller;
     setFetchingMore(true);
@@ -477,7 +496,7 @@ export function useAsyncRows<T>({ load, query, active, debounce }: AsyncRowsOpti
       });
   };
 
-  return { items: loaded?.items, loading: fetching, loadingMore: fetchingMore, failed, hasMore: !!loaded?.hasMore && loaded.query === query, loadMore };
+  return { items: source.current === scope ? loaded?.items : undefined, loading: fetching, loadingMore: fetchingMore, failed, hasMore: !!loaded?.hasMore && loaded.query === query, loadMore };
 }
 
 /**

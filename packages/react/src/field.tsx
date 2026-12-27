@@ -177,6 +177,7 @@ export function useField(config: FieldConfig | (Omit<FieldConfig, 'error'> & Fie
   const seq = React.useRef(0);
   const dirty = React.useRef(false);
   const asyncSeen = React.useRef(false);
+  const checked = React.useRef<{ value: unknown } | null>(null);
   const mounted = React.useRef(true);
   const latest = React.useRef({ v, manual, result });
   latest.current = { v, manual, result };
@@ -209,12 +210,17 @@ export function useField(config: FieldConfig | (Omit<FieldConfig, 'error'> & Fie
   };
 
   /** One validation run. `quiet` skips async validators (they run only when their result shows). */
-  const run = (quiet: boolean): Promise<{ status: FieldStatus; message: React.ReactNode } | null> | { status: FieldStatus; message: React.ReactNode } | null => {
+  const run = (quiet: boolean, value = readValue()): Promise<{ status: FieldStatus; message: React.ReactNode } | null> | { status: FieldStatus; message: React.ReactNode } | null => {
     const check = latest.current.v.validate;
     if (!check) return null;
-    if (quiet && asyncSeen.current) return latest.current.result;
+    checked.current = { value };
     const id = ++seq.current;
-    const value = readValue();
+    if (quiet && asyncSeen.current) {
+      setValidating(false);
+      setResult(null);
+      syncValidity(latest.current.manual, null);
+      return null;
+    }
     let out: FieldValidateOutcome | Promise<FieldValidateOutcome>;
     try {
       out = check(value);
@@ -236,6 +242,18 @@ export function useField(config: FieldConfig | (Omit<FieldConfig, 'error'> & Fie
     return Promise.resolve(out).then(done, (e: unknown) => done(e instanceof Error ? e.message : String(e)));
   };
 
+  const latestRun = React.useRef(run);
+  latestRun.current = run;
+  // Controlled values may be replaced by a parent without a DOM change event.
+  // Invalidate stale work even when an existing custom error blocks native submit.
+  React.useEffect(() => {
+    if (!checked.current) return;
+    const prev = checked.current.value;
+    const next = readValue();
+    if (Object.is(prev, next)) return;
+    if (Array.isArray(prev) && Array.isArray(next) && prev.length === next.length && prev.every((x, i) => x === next[i])) return;
+    if (v.validate) void run(!shown, next);
+  });
   const errorMessage = filled(manual) ? manual : result?.status === 'error' && shown && v.validate ? result.message : native;
   const statusMessage = !filled(errorMessage) && shown && result && v.validate && result.status !== 'error' ? result.message : null;
   const raw = v.error;
@@ -254,7 +272,9 @@ export function useField(config: FieldConfig | (Omit<FieldConfig, 'error'> & Fie
   React.useEffect(() => {
     const form = root.current?.closest('form');
     if (!form) return;
-    const onReset = () => {
+    const onReset = (event: Event) => {
+      if (event.defaultPrevented) return;
+      checked.current = null;
       seq.current++;
       dirty.current = false;
       setNative(null);
@@ -265,7 +285,19 @@ export function useField(config: FieldConfig | (Omit<FieldConfig, 'error'> & Fie
       const el = control();
       if (el && typeof el.setCustomValidity === 'function') el.setCustomValidity('');
     };
-    const onSubmit = () => setShown(true);
+    const onSubmit = (event: SubmitEvent) => {
+      setShown(true);
+      const el = control();
+      if (!el?.willValidate || !latest.current.v.validate || form.noValidate ||
+          (event.submitter as HTMLButtonElement | null)?.formNoValidate) return;
+      // Untouched fields have no edit event to install native validity.
+      if (!dirty.current && !asyncSeen.current) latestRun.current(false);
+      if (!el.validity.valid) {
+        if (!event.defaultPrevented) el.focus();
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
     form.addEventListener('reset', onReset);
     form.addEventListener('submit', onSubmit);
     return () => {
@@ -286,7 +318,7 @@ export function useField(config: FieldConfig | (Omit<FieldConfig, 'error'> & Fie
     if (el.form?.querySelector('input:invalid, textarea:invalid, select:invalid') === el) el.focus();
   };
   /** After every edit: a field that became valid drops the browser's message; `validate` runs per `validateOn`. */
-  const revalidate = (el: HTMLInputElement | HTMLTextAreaElement) => {
+  const revalidate = (el: HTMLInputElement | HTMLTextAreaElement, next?: string) => {
     dirty.current = true;
     if (filled(manual)) {
       // An edit answers an error set from elsewhere.
@@ -297,7 +329,7 @@ export function useField(config: FieldConfig | (Omit<FieldConfig, 'error'> & Fie
     if (!v.validate) return;
     const live = mode === 'change' || (shown && filled(errorMessage));
     if (live) setShown(true);
-    void run(!live);
+    void run(!live, next);
   };
   /** Leaving the field after an edit shows its results (`validateOn: 'blur'`). */
   const onBlur = (el?: Native | null) => {
@@ -323,6 +355,7 @@ export function useField(config: FieldConfig | (Omit<FieldConfig, 'error'> & Fie
       syncValidity(msg, latest.current.result);
     },
     clearError: () => {
+      checked.current = null;
       seq.current++;
       setManual(null);
       setResult(null);
