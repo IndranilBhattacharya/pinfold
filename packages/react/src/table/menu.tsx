@@ -6,6 +6,8 @@ import { CheckMark } from '../checkmark';
 import { SubInput, SubSelect, type SubSelectProps } from '../subcontrols';
 import type { TableLabels } from './types';
 
+type ColumnPin = 'start' | 'end' | undefined;
+
 /**
  * The table's floating panels: a column's menu (sort, pin, hide, filter by its values or by a condition) and
  * the columns panel.
@@ -62,7 +64,7 @@ export interface FloatingPanelProps {
 }
 
 /** A small non-modal dialog next to its anchor: Escape and outside presses close it, focus returns. */
-export function FloatingPanel({ open, anchor, onClose, label, className, placement = 'bottom-start', children }: FloatingPanelProps): React.ReactElement | null {
+export function FloatingPanel({ open, anchor, onClose, label, className, placement = 'bottom-start', children }: Readonly<FloatingPanelProps>): React.ReactElement | null {
   const ref = React.useRef<HTMLDivElement | null>(null);
   const mounted = useMounted();
   useFloating({ open, anchor, floating: ref, placement, offset: 6 });
@@ -99,8 +101,8 @@ export interface ColumnMenuProps {
   onClose: () => void;
   sort: 'ascending' | 'descending' | null;
   onSort?: (direction: 'ascending' | 'descending' | null) => void;
-  pinned: 'start' | 'end' | undefined;
-  onPin?: (pin: 'start' | 'end' | undefined) => void;
+  pinned: ColumnPin;
+  onPin?: (pin: ColumnPin) => void;
   onHide?: () => void;
   grouped?: boolean;
   onGroup?: (on: boolean) => void;
@@ -120,7 +122,7 @@ export interface ColumnMenuProps {
 const MAX_VALUES = 400;
 
 /** One column's menu. */
-export function ColumnMenu(props: ColumnMenuProps): React.ReactElement | null {
+export function ColumnMenu(props: Readonly<ColumnMenuProps>): React.ReactElement | null {
   const { title, cls, labels: L, open, onClose } = props;
   return (
     <FloatingPanel open={open} anchor={props.anchor} onClose={onClose} label={L.columnMenu ? L.columnMenu(title) : `${title} column`} className={cls('pinfold-table__menu')}>
@@ -129,7 +131,7 @@ export function ColumnMenu(props: ColumnMenuProps): React.ReactElement | null {
   );
 }
 
-function MenuBody({ title, type, cls, labels: L, onClose, sort, onSort, pinned, onPin, onHide, grouped, onGroup, filter, setFilter, values, renderValue, custom, renderCondition }: ColumnMenuProps): React.ReactElement {
+function MenuBody({ title, type, cls, labels: L, onClose, sort, onSort, pinned, onPin, onHide, grouped, onGroup, filter, setFilter, values, renderValue, custom, renderCondition }: Readonly<ColumnMenuProps>): React.ReactElement {
   const item = (icon: React.ReactNode, text: string, onClick: () => void, pressed?: boolean, keep?: boolean) => (
     <button
       type="button"
@@ -146,6 +148,9 @@ function MenuBody({ title, type, cls, labels: L, onClose, sort, onSort, pinned, 
     </button>
   );
   const numeric = type === 'number' || type === 'date';
+  const pinStartLabel = pinned === 'start' ? L.unpin ?? 'Unpin' : L.pinStart ?? 'Pin to the start';
+  const pinEndLabel = pinned === 'end' ? L.unpin ?? 'Unpin' : L.pinEnd ?? 'Pin to the end';
+  const groupLabel = grouped ? L.ungroup ?? 'Stop grouping' : L.groupBy ?? 'Group by this column';
   return (
     <>
       {onSort ? (
@@ -156,9 +161,9 @@ function MenuBody({ title, type, cls, labels: L, onClose, sort, onSort, pinned, 
       ) : null}
       {onPin || onHide || onGroup ? (
         <div role="group" aria-label={title} className={cls('pinfold-table__menuGroup')}>
-          {onPin ? item(ICON.pin, pinned === 'start' ? L.unpin ?? 'Unpin' : L.pinStart ?? 'Pin to the start', () => onPin(pinned === 'start' ? undefined : 'start'), pinned === 'start') : null}
-          {onPin ? item(ICON.pin, pinned === 'end' ? L.unpin ?? 'Unpin' : L.pinEnd ?? 'Pin to the end', () => onPin(pinned === 'end' ? undefined : 'end'), pinned === 'end') : null}
-          {onGroup ? item(ICON.group, grouped ? L.ungroup ?? 'Stop grouping' : L.groupBy ?? 'Group by this column', () => onGroup(!grouped), grouped) : null}
+          {onPin ? item(ICON.pin, pinStartLabel, () => onPin(pinned === 'start' ? undefined : 'start'), pinned === 'start') : null}
+          {onPin ? item(ICON.pin, pinEndLabel, () => onPin(pinned === 'end' ? undefined : 'end'), pinned === 'end') : null}
+          {onGroup ? item(ICON.group, groupLabel, () => onGroup(!grouped), grouped) : null}
           {onHide ? item(ICON.hide, L.hideColumn ?? 'Hide column', onHide) : null}
         </div>
       ) : null}
@@ -181,7 +186,7 @@ interface FilterBodyProps extends Pick<ColumnMenuProps, 'type' | 'title' | 'cls'
 }
 
 /** A condition (by type) over a searchable list of the column's values with checkboxes. */
-function FilterBody({ type, title, cls, labels: L, filter, setFilter, values, renderValue, renderCondition }: FilterBodyProps): React.ReactElement {
+function FilterBody({ type, title, cls, labels: L, filter, setFilter, values, renderValue, renderCondition }: Readonly<FilterBodyProps>): React.ReactElement {
   const [query, setQuery] = React.useState('');
   // A condition picked before its value is typed: there is no filter yet to hold it.
   const [pendingOp, setPendingOp] = React.useState<GridFilterOp | null>(null);
@@ -189,7 +194,15 @@ function FilterBody({ type, title, cls, labels: L, filter, setFilter, values, re
   const all = React.useMemo(() => (values ? values() : []), []); // eslint-disable-line react-hooks/exhaustive-deps
   const listed = filter && (filter.op === 'in' || (filter.op === undefined && Array.isArray(filter.value))) ? new Set((filter.value as unknown[]).map((v) => foldText(toText(v)))) : null;
   const excluded = filter?.op === 'notIn' ? new Set((filter.value as unknown[]).map((v) => foldText(toText(v)))) : null;
-  const isOn = (d: GridDistinct) => (listed ? listed.has(foldText(d.key)) : excluded ? !excluded.has(foldText(d.key)) : !filter || filter.op === 'in');
+  const isOn = (d: GridDistinct) => {
+    if (listed) {
+      return listed.has(foldText(d.key));
+    }
+    if (excluded) {
+      return !excluded.has(foldText(d.key));
+    }
+    return !filter || filter.op === 'in';
+  };
   const q = foldText(query.trim());
   const text = (d: GridDistinct) => (d.key === '' ? L.blanks ?? '(Blanks)' : toText(d.value));
   const shown = q ? all.filter((d) => foldText(text(d)).includes(q) || foldText(d.key).includes(q)) : all;
@@ -210,13 +223,32 @@ function FilterBody({ type, title, cls, labels: L, filter, setFilter, values, re
   const ops = GRID_FILTER_OPS[type].filter((o) => o !== 'in' && o !== 'notIn');
   const conditional = !!filter && !listed && !excluded;
   const op: GridFilterOp = conditional ? filter!.op ?? ops[0] : pendingOp ?? ops[0];
-  const input = type === 'number' ? 'number' : type === 'date' ? 'date' : 'text';
-  const [a, b] = conditional ? (Array.isArray(filter!.value) ? (filter!.value as unknown[]) : [filter!.value, '']) : ['', ''];
+  let input;
+  if (type === 'number') {
+    input = 'number' as const;
+  } else if (type === 'date') {
+    input = 'date' as const;
+  } else {
+    input = 'text' as const;
+  }
+  const conditionValues = () => {
+    if (conditional) {
+      if (Array.isArray(filter!.value)) return (filter!.value as unknown[]);
+      return [filter!.value, ''];
+    }
+    return ['', ''];
+  };
+  const [a, b] = conditionValues();
   const setCondition = (nextOp: GridFilterOp, first: unknown, second: unknown) => {
     setPendingOp(nextOp);
     if (nextOp === 'empty' || nextOp === 'notEmpty') return setFilter(true, nextOp);
     if (nextOp === 'between') return setFilter(first === '' && second === '' ? undefined : [first, second], nextOp);
-    setFilter(first === '' || first === undefined ? undefined : type === 'boolean' ? first === 'true' : first, nextOp);
+    const filterValue = () => {
+      if (first === '' || first === undefined) return undefined;
+      if (type === 'boolean') return first === 'true';
+      return first;
+    };
+    setFilter(filterValue(), nextOp);
   };
   const label = L.filter ? L.filter(title) : `Filter ${title}`;
 
@@ -262,7 +294,13 @@ function FilterBody({ type, title, cls, labels: L, filter, setFilter, values, re
             <span className={cls('pinfold-table__menuCount')}>{shown.length}</span>
           </label>
           <div className={cls('pinfold-table__menuValues')} role="group" aria-label={L.values ?? 'Values'} tabIndex={-1}>
-            {visible.map((d) => (
+            {visible.map((d) => {
+              const optionLabel = () => {
+                if (d.key === '') return L.blanks ?? '(Blanks)';
+                if (renderValue) return renderValue(d);
+                return toText(d.value);
+              };
+              return (
               <label key={d.key} className={cls('pinfold-table__menuValue')}>
                 <CheckMark
                   checked={isOn(d)}
@@ -273,10 +311,11 @@ function FilterBody({ type, title, cls, labels: L, filter, setFilter, values, re
                     commit(on);
                   }}
                 />
-                <span className={cls('pinfold-table__menuValueText')}>{d.key === '' ? L.blanks ?? '(Blanks)' : renderValue ? renderValue(d) : toText(d.value)}</span>
+                <span className={cls('pinfold-table__menuValueText')}>{optionLabel()}</span>
                 <span className={cls('pinfold-table__menuCount')}>{d.count}</span>
               </label>
-            ))}
+            );
+            })}
             {!shown.length ? <p className={cls('pinfold-table__menuNone')}>{L.noValues ?? 'No values match'}</p> : null}
             {shown.length > visible.length ? <p className={cls('pinfold-table__menuNone')}>{L.moreValues ? L.moreValues(shown.length - visible.length) : `${shown.length - visible.length} more: search to narrow`}</p> : null}
           </div>
@@ -292,14 +331,14 @@ export interface ColumnsPanelProps {
   anchor: () => Element | null;
   open: boolean;
   onClose: () => void;
-  columns: ReadonlyArray<{ key: string; title: string; hidden: boolean; locked: boolean; pinned: 'start' | 'end' | undefined }>;
+  columns: ReadonlyArray<{ key: string; title: string; hidden: boolean; locked: boolean; pinned: ColumnPin }>;
   onToggle: (key: string, shown: boolean) => void;
-  onPin: (key: string, pin: 'start' | 'end' | undefined) => void;
+  onPin: (key: string, pin: ColumnPin) => void;
   onReset?: () => void;
 }
 
 /** Show, hide and pin columns from the toolbar. */
-export function ColumnsPanel({ cls, labels: L, anchor, open, onClose, columns, onToggle, onPin, onReset }: ColumnsPanelProps): React.ReactElement | null {
+export function ColumnsPanel({ cls, labels: L, anchor, open, onClose, columns, onToggle, onPin, onReset }: Readonly<ColumnsPanelProps>): React.ReactElement | null {
   const [query, setQuery] = React.useState('');
   const q = foldText(query.trim());
   const shown = q ? columns.filter((c) => foldText(c.title).includes(q)) : columns;

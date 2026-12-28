@@ -27,6 +27,8 @@ import { VISUALLY_HIDDEN } from '../a11y';
 import type { TreeViewApi, TreeViewComponent, TreeViewConfig, TreeViewItem, TreeViewItemContext, TreeViewItemInput, TreeViewRootProps, TreeViewSlot, TreeViewState } from './types';
 
 /** A node with its id worked out and its children (written or loaded) in place. */
+interface DropTarget { id: string; at: 'before' | 'after' | 'inside' }
+
 interface Node {
   id: string;
   data: TreeViewItem;
@@ -156,7 +158,7 @@ export function useTreeView(input: TreeViewConfig = {}): TreeViewComponent {
   const [closedInSearch, setClosedInSearch] = React.useState<{ query: string; ids: ReadonlySet<string> }>({ query: '', ids: new Set() });
   const searchClosed = closedInSearch.query === query ? closedInSearch.ids : null;
   const [focusedKey, setFocusedKey] = React.useState<string | null>(null);
-  const [drag, setDrag] = React.useState<{ id: string; over: { id: string; at: 'before' | 'after' | 'inside' } | null } | null>(null);
+  const [drag, setDrag] = React.useState<{ id: string; over: DropTarget | null } | null>(null);
   const [announcement, setAnnouncement] = React.useState('');
 
   const expandedSet = React.useMemo(() => new Set(expanded), [expanded]);
@@ -297,13 +299,8 @@ export function useTreeView(input: TreeViewConfig = {}): TreeViewComponent {
     const controller = new AbortController();
     controllers.current.set(id, controller);
     setLoads((m) => new Map(m).set(id, { status: 'loading' }));
-    let pending: Promise<ReadonlyArray<TreeViewItemInput>>;
-    try {
-      pending = Promise.resolve(config.loadChildren(node.data, { signal: controller.signal }));
-    } catch (error) {
-      pending = Promise.reject(error);
-    }
-    pending.then(
+    const fetchChildren = async () => config.loadChildren!(node.data, { signal: controller.signal });
+    fetchChildren().then(
       (children) => {
         if (controller.signal.aborted) return;
         controllers.current.delete(id);
@@ -388,7 +385,10 @@ export function useTreeView(input: TreeViewConfig = {}): TreeViewComponent {
       return;
     }
     if (checkable) choose(item.id, 'toggle');
-    else if (mode === 'multiple') choose(item.id, event?.shiftKey ? 'range' : event?.metaKey || event?.ctrlKey ? 'toggle' : 'replace');
+    else if (mode === 'multiple') {
+      const action = event?.metaKey || event?.ctrlKey ? 'toggle' : 'replace';
+      choose(item.id, event?.shiftKey ? 'range' : action);
+    }
     else choose(item.id, 'replace');
     if (item.hasChildren && !checkable && config.expandOnClick !== false && !event?.shiftKey && !event?.metaKey && !event?.ctrlKey) setExpanded(item.id, !item.expanded);
     config.onAction?.(item.id, item);
@@ -400,7 +400,7 @@ export function useTreeView(input: TreeViewConfig = {}): TreeViewComponent {
     const moved = moveTreeNode(nodes, id, parentId, index);
     const place = treePlace(moved, id);
     const before = treePlace(nodes, id);
-    if (!place || (before && before.parentId === place.parentId && before.index === place.index)) return;
+    if (!place || (before?.parentId === place.parentId && before.index === place.index)) return;
     const next = denormalise(moved);
     setOwn({ from: items, items: next });
     if (parentId !== null && !query) {
@@ -410,13 +410,14 @@ export function useTreeView(input: TreeViewConfig = {}): TreeViewComponent {
       for (const n of list) {
         if (n.id === parentId) return n.children ?? [];
         const hit = n.children ? find(n.children) : null;
-        if (hit && hit.length) return hit;
+        if (hit?.length) return hit;
       }
       return [];
     })(moved);
     const parentNode = parentId === null ? null : tree.rows[byId.get(parentId)!];
     const info = { label: tree.rows[p].text, index: place.index + 1, count: siblings.length, parent: parentNode ? parentNode.text : null };
-    setAnnouncement(labels.moved ? labels.moved(info) : `Moved ${info.label} to position ${info.index} of ${info.count}${info.parent ? ` in ${info.parent}` : ''}`);
+    const parentText = info.parent ? ' in ' + info.parent : '';
+    setAnnouncement(labels.moved ? labels.moved(info) : `Moved ${info.label} to position ${info.index} of ${info.count}${parentText}`);
     focusNext.current = id;
     setFocusedKey(id);
     config.onMove?.({ id, parentId: place.parentId, index: place.index, items: next });
@@ -530,7 +531,7 @@ export function useTreeView(input: TreeViewConfig = {}): TreeViewComponent {
   };
 
   // Dragging by the handle: the pointer is captured by the handle, so nothing listens on the page.
-  const dropAt = (clientY: number, dragged: string): { id: string; at: 'before' | 'after' | 'inside' } | null => {
+  const dropAt = (clientY: number, dragged: string): DropTarget | null => {
     for (const r of rows) {
       if (r.kind !== 'item') continue;
       const el = rowEls.current.get(r.key);
@@ -541,7 +542,10 @@ export function useTreeView(input: TreeViewConfig = {}): TreeViewComponent {
       if (r.ctx.id === dragged || (tree.rows[p].id !== dragged && isUnder(r.ctx.id, dragged))) return null;
       const f = box.height ? (clientY - box.top) / box.height : 0.5;
       const holds = Array.isArray(tree.rows[p].children);
-      if (holds) return { id: r.ctx.id, at: f < 0.25 ? 'before' : f > 0.75 && !r.ctx.expanded ? 'after' : 'inside' };
+      if (holds) {
+        if (f < 0.25) return { id: r.ctx.id, at: 'before' };
+        return { id: r.ctx.id, at: f > 0.75 && !r.ctx.expanded ? 'after' : 'inside' };
+      }
       return { id: r.ctx.id, at: f < 0.5 ? 'before' : 'after' };
     }
     return null;
@@ -550,7 +554,7 @@ export function useTreeView(input: TreeViewConfig = {}): TreeViewComponent {
     for (let at = byId.get(id) ?? -1; at !== -1; at = tree.parent[at]) if (tree.rows[at].id === ancestor) return true;
     return false;
   };
-  const drop = useEvent((dragged: string, over: { id: string; at: 'before' | 'after' | 'inside' }) => {
+  const drop = useEvent((dragged: string, over: DropTarget) => {
     const target = treePlace(nodes, over.id);
     const from = treePlace(nodes, dragged);
     if (!target || !from) return;
@@ -581,18 +585,18 @@ export function useTreeView(input: TreeViewConfig = {}): TreeViewComponent {
       setDrag({ id: item.id, over: null });
     },
     onPointerMove: (event: React.PointerEvent) => {
-      if (!drag || drag.id !== item.id) return;
+      if (drag?.id !== item.id) return;
       const over = dropAt(event.clientY, item.id);
       if (over?.id !== drag.over?.id || over?.at !== drag.over?.at) setDrag({ id: item.id, over });
     },
     onPointerUp: (event: React.PointerEvent) => {
-      if (!drag || drag.id !== item.id) return;
+      if (drag?.id !== item.id) return;
       const over = dropAt(event.clientY, item.id) ?? drag.over;
       setDrag(null);
       if (over) drop(item.id, over);
     },
     onPointerCancel: () => setDrag(null),
-    onLostPointerCapture: () => setDrag((d) => (d && d.id === item.id ? null : d)),
+    onLostPointerCapture: () => setDrag((d) => (d?.id === item.id ? null : d)),
   });
 
   const variant = config.variant ?? 'soft';
@@ -662,9 +666,16 @@ export function useTreeView(input: TreeViewConfig = {}): TreeViewComponent {
     );
   const getItemProps = (id: string, props?: PropsBag): PropsBag => {
     const r = rows.find((x) => x.key === id);
-    if (!r || r.kind !== 'item') return mergeProps({}, props);
+    if (r?.kind !== 'item') return mergeProps({}, props);
     const item = r.ctx;
     const over = drag?.over?.id === id ? drag.over.at : undefined;
+    const checkedState = () => {
+      if (checkable) {
+        if (item.checked === 'mixed') return 'mixed' as const;
+        return item.checked;
+      }
+      return undefined;
+    };
     return mergeProps(
       {
         ref: (el: HTMLElement | null) => {
@@ -678,7 +689,7 @@ export function useTreeView(input: TreeViewConfig = {}): TreeViewComponent {
         'aria-posinset': r.pos,
         'aria-expanded': item.hasChildren ? item.expanded : undefined,
         'aria-selected': !checkable && mode !== 'none' ? item.selected : undefined,
-        'aria-checked': checkable ? (item.checked === 'mixed' ? 'mixed' : item.checked) : undefined,
+        'aria-checked': checkedState(),
         'aria-disabled': item.disabled || undefined,
         'aria-busy': item.loading || undefined,
         'data-depth': item.depth,
@@ -760,11 +771,17 @@ export function useTreeView(input: TreeViewConfig = {}): TreeViewComponent {
       const item = r.ctx;
       const data = item.data;
       const label = typeof data.label === 'string' && query ? highlight(data.label, query, (part, i) => <React.Fragment key={i}>{slot('match', part, 'mark', {}, item)}</React.Fragment>) : data.label;
+      const checkIcon = () => {
+        if (item.checked === 'mixed') return DASH;
+        if (item.checked) return CHECK;
+        return null;
+      };
+      const loadingIcon = () => item.loading ? <span className={cls('pinfold-treeview__spinner')} /> : CHEVRON;
       const content = (
         <>
           {guides(item.depth, item)}
           {item.hasChildren
-            ? slot('toggle', item.loading ? <span className={cls('pinfold-treeview__spinner')} /> : CHEVRON, 'span', {
+            ? slot('toggle', loadingIcon(), 'span', {
                 'aria-hidden': true,
                 'data-expanded': dataAttr(item.expanded),
                 onClick: (event: React.MouseEvent) => {
@@ -775,7 +792,7 @@ export function useTreeView(input: TreeViewConfig = {}): TreeViewComponent {
                 },
               }, item)
             : <span className={cls('pinfold-treeview__spacer')} aria-hidden="true" />}
-          {checkable ? slot('checkbox', item.checked === 'mixed' ? DASH : item.checked ? CHECK : null, 'span', { 'aria-hidden': true, 'data-checked': String(item.checked), 'data-disabled': dataAttr(item.disabled) }, item) : null}
+          {checkable ? slot('checkbox', checkIcon(), 'span', { 'aria-hidden': true, 'data-checked': String(item.checked), 'data-disabled': dataAttr(item.disabled) }, item) : null}
           {data.icon != null ? slot('icon', data.icon, 'span', { 'aria-hidden': true }, item) : null}
           {slot('label', label, 'span', {}, item)}
           {data.badge != null ? slot('badge', data.badge, 'span', {}, item) : null}
@@ -786,7 +803,9 @@ export function useTreeView(input: TreeViewConfig = {}): TreeViewComponent {
       const inner = config.renderItem ? config.renderItem({ item, props, children: content }) : content;
       return <React.Fragment key={r.key}>{slot('item', inner, 'div', { ...props, className: cn(cls('pinfold-treeview__item'), props.className as string | undefined) }, item)}</React.Fragment>;
     });
-    const empty = rows.length === 0 && (query || items.length === 0) ? slot('empty', query ? labels.empty ?? 'No matches' : null, 'div', { role: query ? 'status' : undefined }) : null;
+    const emptyMessage = query ? labels.empty ?? 'No matches' : null;
+    const emptyRole = query ? 'status' : undefined;
+    const empty = rows.length === 0 && (query || items.length === 0) ? slot('empty', emptyMessage, 'div', { role: emptyRole }) : null;
     return renderSlot(
       config,
       'root',

@@ -70,17 +70,51 @@ export function useCalendar(input: CalendarConfig): CalendarComponent {
   const drilling = view !== granularity;
   const days = view === 'day';
   // A month or a year is named by its first day.
-  const unit = (d: IsoDate) => (granularity === 'month' ? monthStart(d) : granularity === 'year' ? yearStart(d) : d);
-  const viewUnit = (d: IsoDate) => (view === 'month' ? monthStart(d) : view === 'year' ? yearStart(d) : d);
+  const unit = (d: IsoDate) => {
+    if (granularity === 'month') {
+      return monthStart(d);
+    }
+    if (granularity === 'year') {
+      return yearStart(d);
+    }
+    return d;
+  };
+  const viewUnit = (d: IsoDate) => {
+    if (view === 'month') {
+      return monthStart(d);
+    }
+    if (view === 'year') {
+      return yearStart(d);
+    }
+    return d;
+  };
   const mounted = useMounted();
   // Today only after mount: the server's day may not be the reader's.
   const locale = config.locale ?? (mounted ? undefined : 'en-US');
   const today = mounted ? todayIso() : '';
   const [value, setValue] = useControllableState<unknown>({ value: config.value === undefined ? undefined : config.value ?? null, defaultValue: config.defaultValue ?? (mode === 'multiple' ? [] : null) });
   // Any shape of value reads as days (a day given to a range is a one-day range); only real days count.
-  const asDays = (v: unknown): unknown[] => (Array.isArray(v) ? v : v && typeof v === 'object' ? [(v as CalendarRange).start, (v as CalendarRange).end] : v ? [v, v] : []);
+  const asDays = (v: unknown): unknown[] => {
+    if (Array.isArray(v)) {
+      return v;
+    }
+    if (v && typeof v === 'object') {
+      return [(v as CalendarRange).start, (v as CalendarRange).end];
+    }
+    if (v) {
+      return [v, v];
+    }
+    return [];
+  };
   const read = asDays(value).filter((d): d is IsoDate => typeof d === 'string' && !!parseIso(d));
-  const chosen: IsoDate[] = (mode === 'multiple' ? [...new Set(read)].sort() : mode === 'range' ? read.slice(0, 2) : read.slice(0, 1)).map((d) => unit(d.slice(0, 10)));
+  const dateSelection = () => {
+    if (mode === 'multiple') {
+      return [...new Set(read)].sort((left, right) => Number(left > right) - Number(left < right));
+    }
+    if (mode === 'range') return read.slice(0, 2);
+    return read.slice(0, 1);
+  };
+  const chosen: IsoDate[] = (dateSelection()).map((d) => unit(d.slice(0, 10)));
   const anchor = chosen[0] ?? config.defaultMonth ?? config.min ?? todayIso();
   const [month, setMonthState] = useControllableState<IsoDate>({ value: config.month ? monthStart(config.month) : undefined, defaultValue: monthStart(config.defaultMonth ?? anchor) });
   const [focused, setFocused] = React.useState<IsoDate>(chosen[0] ?? unit(anchor));
@@ -168,7 +202,7 @@ export function useCalendar(input: CalendarConfig): CalendarComponent {
     if (!allowed(d)) return;
     setFocused(d);
     if (mode === 'single') commit(d);
-    else if (mode === 'multiple') commit(chosen.includes(d) ? chosen.filter((x) => x !== d) : [...chosen, d].sort());
+    else if (mode === 'multiple') commit(chosen.includes(d) ? chosen.filter((x) => x !== d) : [...chosen, d].sort((left, right) => Number(left > right) - Number(left < right)));
     else if (!pending) {
       setPending(d);
       config.onRangeStart?.(d);
@@ -203,9 +237,24 @@ export function useCalendar(input: CalendarConfig): CalendarComponent {
   };
 
   // The page the arrows turn: a month (days), a year (months), twelve years (years).
-  const step = view === 'day' ? 1 : view === 'month' ? 12 : 144;
+  let step;
+  if (view === 'day') {
+    step = 1 as const;
+  } else if (view === 'month') {
+    step = 12 as const;
+  } else {
+    step = 144 as const;
+  }
   const last = addMonths(month, count - 1);
-  const pageOf = (d: IsoDate) => (view === 'day' ? monthStart(d) : view === 'month' ? yearStart(d) : isoDate(yearPage(yearOf(d))[0], 1, 1));
+  const pageOf = (d: IsoDate) => {
+    if (view === 'day') {
+      return monthStart(d);
+    }
+    if (view === 'month') {
+      return yearStart(d);
+    }
+    return isoDate(yearPage(yearOf(d))[0], 1, 1);
+  };
   // A month or year cell while zoomed out: it can be opened when any of its days can be chosen.
   const reachable = (d: IsoDate) => {
     const end = addDays(addMonths(d, view === 'month' ? 1 : 12), -1);
@@ -213,7 +262,14 @@ export function useCalendar(input: CalendarConfig): CalendarComponent {
   };
   const zoomTo = (next: CalendarGranularity, focus: IsoDate) => {
     setZoom(RANK[next] > RANK[granularity] ? next : null);
-    const target = next === 'month' ? monthStart(focus) : next === 'year' ? yearStart(focus) : focus;
+    let target;
+    if (next === 'month') {
+      target = monthStart(focus);
+    } else if (next === 'year') {
+      target = yearStart(focus);
+    } else {
+      target = focus;
+    }
     setFocused(next === granularity ? unit(focus) : target);
     moved.current = true;
   };
@@ -255,7 +311,13 @@ export function useCalendar(input: CalendarConfig): CalendarComponent {
       const by = view === 'month' ? 1 : 12;
       const flip = ctx.dir === 'rtl' ? -1 : 1;
       const moves: Record<string, number> = { ArrowRight: by * flip, ArrowLeft: -by * flip, ArrowDown: by * 3, ArrowUp: -by * 3, PageDown: by * 12, PageUp: -by * 12 };
-      target = event.key in moves ? addMonths(focused, moves[event.key]) : event.key === 'Home' ? pageOf(focused) : event.key === 'End' ? addMonths(pageOf(focused), by * 11) : null;
+      const keyboardTarget = () => {
+        if (event.key in moves) return addMonths(focused, moves[event.key]);
+        if (event.key === 'Home') return pageOf(focused);
+        if (event.key === 'End') return addMonths(pageOf(focused), by * 11);
+        return null;
+      };
+      target = keyboardTarget();
     }
     if (!target) return;
     event.preventDefault();
@@ -295,13 +357,31 @@ export function useCalendar(input: CalendarConfig): CalendarComponent {
     const slot = (name: CalendarSlot, content: React.ReactNode, tag: string, own: PropsBag = {}) =>
       renderSlot(config, name, slotProps(config, name, { className: cls(`pinfold-calendar__${name}`), ...own }), state, content, (p, c) => React.createElement(tag, p, c));
     const root = slotProps(config, 'root', getRootProps(mergeProps({ className: config.unstyled ? config.className : cn('pinfold pinfold-calendar', config.className), style: config.style }, rootProps)));
-    const range = mode === 'range' ? (pending ? orderRange(pending, hover ?? pending) : chosen.length ? { start: chosen[0], end: chosen[1] } : null) : null;
+    let range;
+    if (mode === 'range') {
+      if (pending) {
+        range = orderRange(pending, hover ?? pending);
+      } else if (chosen.length) {
+        range = { start: chosen[0], end: chosen[1] };
+      } else {
+        range = null;
+      }
+    } else {
+      range = null;
+    }
     const monthsShown = Array.from({ length: count }, (_, i) => addMonths(month, i));
     const outside = config.showOutsideDays !== false && count === 1;
     const canPrev = !config.min || addMonths(pageStart, -1) >= pageOf(config.min);
     const canNext = !config.max || addMonths(pageStart, step * (days ? count : 1)) <= config.max;
     const pageYears = yearPage(yearOf(month));
-    const titleText = days ? monthsShown.map((m) => fmt.title.format(utc(m))).join(' – ') : view === 'month' ? fmt.year.format(utc(month)) : `${pageYears[0]} – ${pageYears[11]}`;
+    let titleText;
+    if (days) {
+      titleText = monthsShown.map((m) => fmt.title.format(utc(m))).join(' – ');
+    } else if (view === 'month') {
+      titleText = fmt.year.format(utc(month));
+    } else {
+      titleText = `${pageYears[0]} – ${pageYears[11]}`;
+    }
     const caption = config.captionLayout ?? 'buttons';
     const dropdown = caption === 'dropdown';
     const zoomable = caption === 'buttons';
@@ -333,12 +413,14 @@ export function useCalendar(input: CalendarConfig): CalendarComponent {
         </>
       );
     const minMonth = config.min ? monthStart(config.min) : '';
+    const yearUnit = view === 'month' ? 'year' : 'years';
+    const unitLabel = days ? 'month' : yearUnit;
     const header = slot(
       'header',
       <>
         {slot('previous', CHEVRON_ICON, 'button', {
           type: 'button',
-          'aria-label': labels.previous ?? (days ? 'Previous month' : view === 'month' ? 'Previous year' : 'Previous years'),
+          'aria-label': labels.previous ?? 'Previous ' + unitLabel,
           'aria-disabled': !canPrev || undefined,
           'data-flip': '',
           onClick: () => canPrev && setMonth(addMonths(month, -step)),
@@ -384,20 +466,45 @@ export function useCalendar(input: CalendarConfig): CalendarComponent {
         ) : null}
         {slot('next', CHEVRON_ICON, 'button', {
           type: 'button',
-          'aria-label': labels.next ?? (days ? 'Next month' : view === 'month' ? 'Next year' : 'Next years'),
+          'aria-label': labels.next ?? 'Next ' + unitLabel,
           'aria-disabled': !canNext || undefined,
           onClick: () => canNext && setMonth(addMonths(month, step)),
         })}
       </>,
       'div',
     );
-    const visibleCells = days ? null : view === 'month' ? yearMonths(yearOf(month)) : pageYears.map((y) => isoDate(y, 1, 1));
+    let visibleCells;
+    if (days) {
+      visibleCells = null;
+    } else if (view === 'month') {
+      visibleCells = yearMonths(yearOf(month));
+    } else {
+      visibleCells = pageYears.map((y) => isoDate(y, 1, 1));
+    }
     // The focused cell is the tab stop; when it is not on the page, the first cell is.
-    const stop = days ? (monthsShown.some((m) => monthStart(focused) === m) ? focused : month) : visibleCells!.includes(focused) ? focused : visibleCells![0];
+    let stop;
+    if (days) {
+      if (monthsShown.includes(monthStart(focused))) {
+        stop = focused;
+      } else {
+        stop = month;
+      }
+    } else if (visibleCells!.includes(focused)) {
+      stop = focused;
+    } else {
+      stop = visibleCells![0];
+    }
     const cellProps = (d: IsoDate, label: string, extra: PropsBag = {}) => {
       // Zoomed out, a cell opens its month or year: it is "chosen" when it holds the chosen day.
       const ok = drilling ? reachable(d) : allowed(d);
-      const selected = drilling ? chosen.some((c) => viewUnit(c) === d) : range ? d >= range.start && d <= range.end : chosen.includes(d);
+      let selected;
+      if (drilling) {
+        selected = chosen.some((c) => viewUnit(c) === d);
+      } else if (range) {
+        selected = d >= range.start && d <= range.end;
+      } else {
+        selected = chosen.includes(d);
+      }
       return {
         type: 'button',
         tabIndex: d === stop ? 0 : -1,
@@ -514,14 +621,21 @@ export function useCalendar(input: CalendarConfig): CalendarComponent {
           config.presets.map((p, i) => {
             const { label, value: v } = resolvePreset(p);
             const r = typeof v === 'string' ? { start: v, end: v } : v;
-            const on = mode === 'range' ? !!range && !pending && unit(r.start) === range.start && unit(r.end) === range.end : mode === 'single' ? chosen[0] === unit(r.start) : false;
+            let on;
+            if (mode === 'range') {
+              on = !!range && !pending && unit(r.start) === range.start && unit(r.end) === range.end;
+            } else if (mode === 'single') {
+              on = chosen[0] === unit(r.start);
+            } else {
+              on = false as const;
+            }
             return <React.Fragment key={i}>{slot('preset', label, 'button', { type: 'button', 'aria-pressed': on, onClick: () => applyPreset(v) })}</React.Fragment>;
           }),
           'div',
           { role: 'group', 'aria-label': labels.presets ?? 'Presets' },
         )
       : null;
-    const months = slot('months', days ? monthsShown.map(table) : pickerGrid(), 'div', { ref: grid, onKeyDown });
+    const months = slot('months', days ? monthsShown.map((entry, index) => table(entry, index)) : pickerGrid(), 'div', { ref: grid, onKeyDown });
     const content = (
       <>
         {header}

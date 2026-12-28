@@ -33,7 +33,7 @@ jobs:
           node-version: 24
           # No registry-url: it writes an .npmrc with a placeholder token that npm falls back to
           # when trusted publishing is rejected, which turns the real error into a bare 404.
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm audit --audit-level=low
       - run: npm run verify
       - name: Refuse to publish a runtime dependency
@@ -47,4 +47,7 @@ jobs:
       # Installs the packed tarballs into a fresh app and audits what a user would get.
       - run: node scripts/consumer-smoke.mjs --pm npm --react 19
       # Publishes only the versions that are not on npm yet, so a re-run is safe.
-      - run: node scripts/publish.mjs --tag ${{ inputs.tag }}
+      - name: Publish pending versions
+        env:
+          DIST_TAG: ${{ inputs.tag }}
+        run: node scripts/publish.mjs --tag "$DIST_TAG"

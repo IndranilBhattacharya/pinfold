@@ -81,12 +81,19 @@ export function parseCornerRadius(value: string | undefined, width: number, heig
   const parts = (value ?? '').trim().split(/\s+/).filter(Boolean);
   const read = (part: string | undefined, size: number) => {
     if (!part) return 0;
-    const n = parseFloat(part);
+    const n = Number.parseFloat(part);
     if (!Number.isFinite(n)) return 0;
     return part.endsWith('%') ? (n / 100) * size : n;
   };
   const x = read(parts[0], width);
-  const y = parts.length > 1 ? read(parts[1], height) : parts[0]?.endsWith('%') ? read(parts[0], height) : x;
+  let y;
+  if (parts.length > 1) {
+    y = read(parts[1], height);
+  } else if (parts[0]?.endsWith('%')) {
+    y = read(parts[0], height);
+  } else {
+    y = x;
+  }
   return [Math.max(0, x), Math.max(0, y)];
 }
 

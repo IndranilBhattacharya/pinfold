@@ -36,6 +36,7 @@ export * from './listbox.logic';
 export * from './calendar.logic';
 export * from './table.logic';
 export * from './grid.logic';
+export * from './table-worker';
 export * from './content.logic';
 export * from './layout.logic';
 export * from './scroll.logic';
@@ -56,7 +57,7 @@ export type {
 } from './types';
 
 /** Package version. Set with `npm run version:set -- x.y.z` (versions.test.ts keeps every copy in sync). */
-export const version = '1.5.0';
+export const version = '1.6.0';
 export * from './color.logic';
 export * from './treeview.logic';
 export * from './fileupload.logic';

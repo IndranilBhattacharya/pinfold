@@ -50,7 +50,7 @@ export interface PinfoldProviderProps extends PinfoldConfig {
   className?: string;
 }
 
-export function PinfoldProvider(props: PinfoldProviderProps): React.ReactElement {
+export function PinfoldProvider(props: Readonly<PinfoldProviderProps>): React.ReactElement {
   const { children, applyToDocument = false, className, config, ...own } = props;
   const parent = React.useContext(PinfoldContext);
   const overrides = { ...stripUndefined(config ?? {}), ...stripUndefined(own) };

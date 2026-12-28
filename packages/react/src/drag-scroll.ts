@@ -34,7 +34,7 @@ export function useDragScroll(box: React.RefObject<HTMLElement | null>, on: bool
       if (!dragging) {
         if (Math.abs(moved) < SLOP) return;
         dragging = true;
-        el.setAttribute('data-dragging', '');
+        el.dataset.dragging = '';
         // A selection that began with the press would grow with the drag.
         el.ownerDocument.defaultView?.getSelection?.()?.removeAllRanges();
       }
@@ -49,7 +49,7 @@ export function useDragScroll(box: React.RefObject<HTMLElement | null>, on: bool
       release?.();
       if (!dragging) return;
       dragging = false;
-      el.removeAttribute('data-dragging');
+      delete el.dataset.dragging;
       // The release ends a drag, not a press: the click it produces must not follow a link or pick a tab.
       const view = el.ownerDocument.defaultView;
       if (!view) return;
@@ -100,7 +100,7 @@ export function useDragScroll(box: React.RefObject<HTMLElement | null>, on: bool
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => {
       release?.();
-      el.removeAttribute('data-dragging');
+      delete el.dataset.dragging;
       el.removeEventListener('pointerdown', onDown, true);
       el.removeEventListener('dragstart', onDragStart);
       el.removeEventListener('wheel', onWheel);

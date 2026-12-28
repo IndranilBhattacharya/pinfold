@@ -6,17 +6,18 @@ import { cn, type PinfoldSize, type PinfoldTone, type PropsBag, type RadiusOptio
  * a table's filter condition and values.
  */
 
-type LazySelectProps = { config: Record<string, unknown>; autoFocus?: boolean };
+type SelectEvents = Pick<React.HTMLAttributes<HTMLDivElement>, 'onKeyDown' | 'onBlur'>;
+type LazySelectProps = { config: Record<string, unknown>; autoFocus?: boolean; events?: SelectEvents };
 const LazySelect = React.lazy(() =>
   import('./select/useSelect').then((m) => ({
-    default: function SubSelectField({ config, autoFocus }: LazySelectProps) {
+    default: function SubSelectField({ config, autoFocus, events }: Readonly<LazySelectProps>) {
       const api = m.useSelect(config as never);
       React.useEffect(() => {
         if (autoFocus) api.focus();
         // Once, as it arrives: focus is not taken back on later renders.
         // eslint-disable-next-line react-hooks/exhaustive-deps
       }, []);
-      return api.render();
+      return api.render(events);
     },
   })),
 );
@@ -57,15 +58,17 @@ export interface SubSelectProps extends Shared {
   onChange: (value: string, event?: React.SyntheticEvent) => void;
   /** Focus the field as it arrives (an editor). */
   autoFocus?: boolean;
+  events?: SelectEvents;
 }
 
 /** A Pinfold Select with a hidden label, sized for a bar or a menu. */
-export function SubSelect({ label, value, options, onChange, size = 'sm', tone, radius, disabled, className, autoFocus }: SubSelectProps): React.ReactElement {
+export function SubSelect({ label, value, options, onChange, size = 'sm', tone, radius, disabled, className, autoFocus, events }: Readonly<SubSelectProps>): React.ReactElement {
   const text = options.find((o) => o.value === value)?.label ?? value;
   return (
     <React.Suspense fallback={<Placeholder className={className} size={size} text={text} />}>
       <LazySelect
         autoFocus={autoFocus}
+        events={events}
         config={{
           label,
           hideLabel: true,
@@ -97,12 +100,12 @@ export interface SubInputProps extends Shared {
 }
 
 /** A Pinfold field with a hidden label: a NumberField for a number, a DatePicker for a date (ISO text), else an Input. */
-export function SubInput({ label, value, onChange, type = 'text', placeholder, inputProps, startContent, size = 'sm', tone, radius, disabled, className }: SubInputProps): React.ReactElement {
+export function SubInput({ label, value, onChange, type = 'text', placeholder, inputProps, startContent, size = 'sm', tone, radius, disabled, className }: Readonly<SubInputProps>): React.ReactElement {
   const { min, max, ...rest } = inputProps ?? {};
   const shared = { label, hideLabel: true, placeholder, size, tone, radius, disabled, className, slotProps: Object.keys(rest).length ? { input: rest } : undefined };
-  return (
-    <React.Suspense fallback={<Placeholder className={className} size={size} text={value || placeholder || ''} />}>
-      {type === 'number' ? (
+  const renderField = () => {
+    if (type === 'number') {
+      return (
         <LazyNumber
           {...shared}
           value={value === '' || !Number.isFinite(Number(value)) ? null : Number(value)}
@@ -111,11 +114,20 @@ export function SubInput({ label, value, onChange, type = 'text', placeholder, i
           min={typeof min === 'number' ? min : undefined}
           max={typeof max === 'number' ? max : undefined}
         />
-      ) : type === 'date' ? (
+      );
+    }
+    if (type === 'date') {
+      return (
         <LazyDate {...shared} value={value || null} onChange={(next: string | null) => onChange(next ?? '')} />
-      ) : (
-        <LazyInput {...shared} type={type} value={value} startContent={startContent} onChange={(next: string, event?: React.SyntheticEvent) => onChange(next, event)} />
-      )}
+      );
+    }
+    return (
+      <LazyInput {...shared} type={type} value={value} startContent={startContent} onChange={(next: string, event?: React.SyntheticEvent) => onChange(next, event)} />
+    );
+  };
+  return (
+    <React.Suspense fallback={<Placeholder className={className} size={size} text={value || placeholder || ''} />}>
+      {renderField()}
     </React.Suspense>
   );
 }

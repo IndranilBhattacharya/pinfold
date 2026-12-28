@@ -163,7 +163,18 @@ export function usePopover(input: PopoverConfig = {}): PopoverComponent {
       return;
     }
     const at = stops.indexOf(document.activeElement as HTMLElement);
-    const next = event.shiftKey ? (at <= 0 ? stops.length - 1 : at - 1) : at === -1 || at === stops.length - 1 ? 0 : at + 1;
+    let next;
+    if (event.shiftKey) {
+      if (at <= 0) {
+        next = stops.length - 1;
+      } else {
+        next = at - 1;
+      }
+    } else if (at === -1 || at === stops.length - 1) {
+      next = 0 as const;
+    } else {
+      next = at + 1;
+    }
     stops[next].focus();
   };
 
@@ -200,9 +211,8 @@ export function usePopover(input: PopoverConfig = {}): PopoverComponent {
                 if (!e.currentTarget.contains(e.relatedTarget as Node | null)) hover.hide();
               },
             }
-          : openOn === 'focus'
-            ? { onBlur: blurClose }
-            : null),
+          : null),
+        ...(openOn === 'focus' ? { onBlur: blurClose } : null),
       },
       props,
     );
@@ -248,7 +258,7 @@ export function usePopover(input: PopoverConfig = {}): PopoverComponent {
               'footer',
               <>
                 {footer}
-                {actions.length ? slot('actions', actions.map(button), 'div') : null}
+                {actions.length ? slot('actions', actions.map((entry, index) => button(entry, index)), 'div') : null}
               </>,
               'div',
             )

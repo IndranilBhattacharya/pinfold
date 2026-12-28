@@ -13,6 +13,9 @@ import { readFileSync } from 'node:fs';
 
 const args = process.argv.slice(2);
 const tag = args.includes('--tag') ? args[args.indexOf('--tag') + 1] : 'latest';
+if (!tag || !/^[A-Za-z][A-Za-z0-9._-]*$/.test(tag)) {
+  throw new Error('Invalid npm dist-tag. Start with a letter and use letters, digits, dots, underscores or hyphens.');
+}
 const dryRun = args.includes('--dry-run');
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 const run = (argv) => execFileSync(npm, argv, { encoding: 'utf8', shell: process.platform === 'win32' });
@@ -25,8 +28,9 @@ const packages = ['core', 'css', 'react', 'cli'].map((dir) => {
 function published({ name, version }) {
   try {
     return run(['view', `${name}@${version}`, 'version', '--json']).trim() !== '';
-  } catch {
-    return false; // E404: the package or the version does not exist yet
+  } catch (error) {
+    if (/\bE404\b/.test(String(error.stderr))) return false;
+    throw error;
   }
 }
 

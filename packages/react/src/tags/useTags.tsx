@@ -108,7 +108,18 @@ export function useTags<V extends string = string>(input: TagsConfig<V>): TagsCo
   const choose = (t: Tag, event: React.SyntheticEvent) => {
     if (t.disabled) return;
     const on = value.includes(t.value);
-    const next = selection === 'single' ? (on ? [] : [t.value]) : on ? value.filter((v) => v !== t.value) : [...value, t.value];
+    let next: string[];
+    if (selection === 'single') {
+      if (on) {
+        next = [];
+      } else {
+        next = [t.value];
+      }
+    } else if (on) {
+      next = value.filter((v) => v !== t.value);
+    } else {
+      next = [...value, t.value];
+    }
     setValue(next);
     config.onChange?.(next as Array<V & string>, event);
   };
@@ -330,7 +341,12 @@ export function useTags<V extends string = string>(input: TagsConfig<V>): TagsCo
               // Alt + arrow on any control of the tag moves it.
               onKeyDown: (event: React.KeyboardEvent) => {
                 const from = event.target as HTMLElement;
-                reorderKey(event, i, from.hasAttribute('data-tag-remove') ? 'remove' : from.hasAttribute('data-tag-link') ? 'link' : 'edit');
+                const focusPart = () => {
+                  if (from.dataset.tagRemove !== undefined) return 'remove' as const;
+                  if (from.dataset.tagLink !== undefined) return 'link' as const;
+                  return 'edit' as const;
+                };
+                reorderKey(event, i, focusPart());
               },
             },
           )}
@@ -379,31 +395,34 @@ export function useTags<V extends string = string>(input: TagsConfig<V>): TagsCo
         })
       : null;
     const empty = tags.length === 0 && config.emptyText != null && !config.onAdd;
+    const renderContent = () => {
+      if (empty) return slot('empty', config.emptyText, 'span');
+      if (choosing) {
+        return slot(
+          'body',
+          <>
+            {slot('list', items, 'div', { ref: list, role: 'listbox', 'aria-labelledby': labelId, 'aria-multiselectable': selection === 'multiple' || undefined, 'aria-orientation': 'horizontal', onKeyDown })}
+            {more}
+            {addInput}
+          </>,
+          'div',
+        );
+      }
+      return slot(
+        'list',
+        <>
+          {items}
+          {more ? <li className={cls('pinfold-tags__cell')}>{more}</li> : null}
+          {addInput ? <li className={cls('pinfold-tags__cell')} data-grow="">{addInput}</li> : null}
+        </>,
+        'ul',
+        { ref: list, 'aria-labelledby': labelId },
+      );
+    };
     const content = (
       <>
         {slot('label', config.label, 'span', { id: labelId, ...(config.hideLabel ? { style: VISUALLY_HIDDEN } : {}) })}
-        {empty
-          ? slot('empty', config.emptyText, 'span')
-          : choosing
-            ? slot(
-                'body',
-                <>
-                  {slot('list', items, 'div', { ref: list, role: 'listbox', 'aria-labelledby': labelId, 'aria-multiselectable': selection === 'multiple' || undefined, 'aria-orientation': 'horizontal', onKeyDown })}
-                  {more}
-                  {addInput}
-                </>,
-                'div',
-              )
-            : slot(
-                'list',
-                <>
-                  {items}
-                  {more ? <li className={cls('pinfold-tags__cell')}>{more}</li> : null}
-                  {addInput ? <li className={cls('pinfold-tags__cell')} data-grow="">{addInput}</li> : null}
-                </>,
-                'ul',
-                { ref: list, 'aria-labelledby': labelId },
-              )}
+        {renderContent()}
         {(config.onRemove || config.onEdit || config.onReorder) && choosing ? (
           <span id={hint} style={VISUALLY_HIDDEN}>
             {config.removeHint ?? [config.onRemove && 'Press Delete to remove', config.onEdit && 'F2 to rename', config.onReorder && 'Alt and an arrow key to move'].filter(Boolean).join(', ')}

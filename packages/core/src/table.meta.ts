@@ -31,6 +31,7 @@ export const tableMeta: ComponentMeta = {
       group: 'data',
       keys: {
         rowCount: { type: 'number', min: 0, max: 1e15, required: true, description: 'How many rows match.', group: 'data' },
+        cacheKey: { type: 'string', description: 'Change this key to discard cached blocks when replacing a dataset.', group: 'data' },
         getRows: { type: 'function', required: true, description: 'Returns rows (or `{ rows, rowCount }`), or a promise of them.', group: 'data' },
         blockSize: { type: 'number', min: 1, max: 10000, step: 10, unit: 'rows', default: 100, description: 'Rows per request.', group: 'behaviour' },
       },

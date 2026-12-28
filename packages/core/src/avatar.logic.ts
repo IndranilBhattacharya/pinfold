@@ -19,9 +19,10 @@ export function avatarInitials(name: string | undefined): string {
 const AUTO_TONES = ['primary', 'info', 'success', 'warning', 'neutral'] as const;
 /** A stable tone per name, so a person keeps one colour everywhere (never danger: a person is not an error). */
 export function avatarTone(name: string | undefined): (typeof AUTO_TONES)[number] {
-  let h = 5381;
-  for (const ch of name ?? '') h = ((h << 5) + h + ch.charCodeAt(0)) | 0;
-  return AUTO_TONES[Math.abs(h) % AUTO_TONES.length];
+  // Preserve signed 32-bit wraparound and the first UTF-16 unit of each character.
+  const hash = new Int32Array([5381]);
+  for (const ch of name ?? '') hash[0] = hash[0] * 33 + ch.charCodeAt(0);
+  return AUTO_TONES[Math.abs(hash[0]) % AUTO_TONES.length];
 }
 
 /** How many avatars a group shows, and how many fold into "+N". */

@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with: { node-version: 22, cache: npm }
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       # Zero known vulnerabilities, dev tooling included. The installed packages are audited by
       # the consumer smoke test.
       - run: npm audit --audit-level=low
@@ -54,8 +54,8 @@ jobs:
       # do not: on the Node 20 leg, test and build on 22, then run the consumer on 20.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with: { node-version: "${{ matrix.node == 20 && 22 || matrix.node }}", cache: npm }
-      - run: npm ci
-      - run: npm i --no-save react@${{ matrix.react }} react-dom@${{ matrix.react }} @types/react@${{ matrix.react }} @types/react-dom@${{ matrix.react }}
+      - run: npm ci --ignore-scripts
+      - run: npm i --ignore-scripts --no-save react@${{ matrix.react }} react-dom@${{ matrix.react }} @types/react@${{ matrix.react }} @types/react-dom@${{ matrix.react }}
       - run: npm test
       - run: npm run build
       - if: matrix.node == 20
@@ -73,8 +73,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with: { node-version: 22, cache: npm }
-      - run: npm ci
-      - run: npm i --no-save react@canary react-dom@canary
+      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts --prefix .github/canary
+      - name: Test with the locked canary and its matching scheduler
+        run: |
+          for pkg in react react-dom scheduler; do
+            mv "node_modules/$pkg" "$RUNNER_TEMP/stable-$pkg"
+            mv ".github/canary/node_modules/$pkg" "node_modules/$pkg"
+          done
       - run: npm test
 
   # The packed tarballs, installed by each package manager (Yarn = Plug'n'Play).
@@ -90,7 +96,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with: { node-version: 22, cache: npm }
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run build
       - if: matrix.pm == 'pnpm'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
@@ -111,7 +117,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with: { node-version: 22, cache: npm }
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run build
       - run: node scripts/fixture-apps.mjs --app all --cli
 
@@ -125,7 +131,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with: { node-version: 22, cache: npm }
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium
       - run: npm run build
       - run: node scripts/a11y-report.mjs
@@ -146,6 +152,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with: { node-version: 22, cache: npm }
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run build
       - run: node scripts/consumer-smoke.mjs --pm npm --react 18 --ts ${{ matrix.ts }}

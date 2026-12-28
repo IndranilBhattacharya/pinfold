@@ -43,7 +43,13 @@ export function useCarousel(input: CarouselConfig): CarouselComponent {
   const vertical = config.orientation === 'vertical';
   // Centred variants keep one slide in the middle: it is the current one, and every slide can be it.
   const centred = variant !== 'slide';
-  const perView = Math.max(1, config.slidesPerView ?? (variant === 'center' ? 1.4 : variant === 'coverflow' ? 2 : variant === 'stagger' ? 3 : 1));
+  const defaultScale = () => {
+    if (variant === 'center') return 1.4 as const;
+    if (variant === 'coverflow') return 2 as const;
+    if (variant === 'stagger') return 3 as const;
+    return 1 as const;
+  };
+  const perView = Math.max(1, config.slidesPerView ?? (defaultScale()));
   const last = centred ? Math.max(0, count - 1) : Math.max(0, count - Math.ceil(perView - 0.001));
   const [index, setIndexState] = useControllableState<number>({ value: config.index, defaultValue: config.defaultIndex ?? 0 });
   const [paused, setPaused] = React.useState(false);
@@ -196,8 +202,22 @@ export function useCarousel(input: CarouselConfig): CarouselComponent {
     // Keys typed into a slide's own field are that field's.
     if ((event.target as HTMLElement).closest('input, textarea, select, [contenteditable="true"]')) return;
     const rtl = !vertical && ctx.dir === 'rtl';
-    const forward = vertical ? 'ArrowDown' : rtl ? 'ArrowLeft' : 'ArrowRight';
-    const back = vertical ? 'ArrowUp' : rtl ? 'ArrowRight' : 'ArrowLeft';
+    let forward;
+    if (vertical) {
+      forward = 'ArrowDown' as const;
+    } else if (rtl) {
+      forward = 'ArrowLeft' as const;
+    } else {
+      forward = 'ArrowRight' as const;
+    }
+    let back;
+    if (vertical) {
+      back = 'ArrowUp' as const;
+    } else if (rtl) {
+      back = 'ArrowRight' as const;
+    } else {
+      back = 'ArrowLeft' as const;
+    }
     if (event.key === forward) step(1);
     else if (event.key === back) step(-1);
     else if (event.key === 'Home') goTo(0);
@@ -206,8 +226,22 @@ export function useCarousel(input: CarouselConfig): CarouselComponent {
     event.preventDefault();
   };
 
-  const controls = config.controls === false ? 'none' : config.controls === true || config.controls === undefined ? 'always' : config.controls;
-  const indicators = config.indicators === false ? 'none' : config.indicators === true || config.indicators === undefined ? 'dots' : config.indicators;
+  let controls;
+  if (config.controls === false) {
+    controls = 'none' as const;
+  } else if (config.controls === true || config.controls === undefined) {
+    controls = 'always' as const;
+  } else {
+    controls = config.controls;
+  }
+  let indicators;
+  if (config.indicators === false) {
+    indicators = 'none' as const;
+  } else if (config.indicators === true || config.indicators === undefined) {
+    indicators = 'dots' as const;
+  } else {
+    indicators = config.indicators;
+  }
   const getRootProps = (props?: PropsBag): PropsBag =>
     mergeProps(
       {
@@ -249,6 +283,9 @@ export function useCarousel(input: CarouselConfig): CarouselComponent {
     const trackId = `${base}-track`;
     const name = (i: number) => slides[i].label ?? (labels.slide ? labels.slide(i + 1, count) : `${i + 1} of ${count}`);
     const isActive = (i: number) => (centred ? i === index : i >= index && i < index + Math.ceil(perView));
+    const visibleCount = centred ? 1 : perView;
+    const playIcon = paused ? PLAY : PAUSE;
+    const playLabel = paused ? labels.play ?? 'Play' : labels.pause ?? 'Pause';
     const content = (
       <>
         {slot(
@@ -256,7 +293,13 @@ export function useCarousel(input: CarouselConfig): CarouselComponent {
           <>
             {slot(
               'track',
-              slides.map((s, i) => (
+              slides.map((s, i) => {
+                const slidePosition = () => {
+                  if (i === index) return undefined;
+                  if (i < index) return 'before' as const;
+                  return 'after' as const;
+                };
+                return (
                 <React.Fragment key={i}>
                   {slot('slide', s.content, 'div', {
                     [ITEM]: { index: i, active: isActive(i), offset: i - index, label: name(i) },
@@ -265,13 +308,14 @@ export function useCarousel(input: CarouselConfig): CarouselComponent {
                     'aria-label': name(i),
                     'data-active': dataAttr(isActive(i)),
                     // Which side of the current slide it is on, and how far (capped), for the centred looks.
-                    'data-side': i === index ? undefined : i < index ? 'before' : 'after',
+                    'data-side': slidePosition(),
                     'data-distance': centred ? Math.min(3, Math.abs(i - index)) : undefined,
                     // Pressing a neighbour in a centred carousel brings it to the middle.
                     onClick: centred && i !== index ? () => !dragged.current && goTo(i) : undefined,
                   })}
                 </React.Fragment>
-              )),
+              );
+              }),
               'div',
               // Focusable, so the keyboard can move it when the slides hold nothing focusable.
               {
@@ -294,7 +338,7 @@ export function useCarousel(input: CarouselConfig): CarouselComponent {
                 onDragStart: (event: React.DragEvent) => event.preventDefault(),
               },
             )}
-            {controls === 'none' || count <= (centred ? 1 : perView) ? null : (
+            {controls === 'none' || count <= (visibleCount) ? null : (
               <>
                 {slot('previous', CHEVRON_ICON, 'button', { type: 'button', 'aria-label': labels.previous ?? 'Previous slide', 'aria-controls': trackId, 'aria-disabled': (!config.loop && index === 0) || undefined, 'data-flip': '', onClick: () => step(-1) })}
                 {slot('next', CHEVRON_ICON, 'button', { type: 'button', 'aria-label': labels.next ?? 'Next slide', 'aria-controls': trackId, 'aria-disabled': (!config.loop && index >= last) || undefined, onClick: () => step(1) })}
@@ -309,9 +353,9 @@ export function useCarousel(input: CarouselConfig): CarouselComponent {
               'indicators',
               <>
                 {config.autoplay
-                  ? slot('play', paused ? PLAY : PAUSE, 'button', { type: 'button', 'aria-label': paused ? labels.play ?? 'Play' : labels.pause ?? 'Pause', onClick: () => setPaused(!paused) })
+                  ? slot('play', playIcon, 'button', { type: 'button', 'aria-label': playLabel, onClick: () => setPaused(!paused) })
                   : null}
-                {indicators === 'none' ? null : indicators === 'fraction' ? (
+                {indicators !== 'none' && (indicators === 'fraction' ? (
                   <span className={cls('pinfold-carousel__fraction')} aria-hidden="true">
                     <b>{index + 1}</b> / {last + 1}
                   </span>
@@ -321,7 +365,7 @@ export function useCarousel(input: CarouselConfig): CarouselComponent {
                       {slot('indicator', null, 'button', { type: 'button', 'aria-label': labels.goTo ? labels.goTo(i + 1) : `Go to slide ${i + 1}`, 'aria-current': i === index || undefined, 'aria-controls': trackId, onClick: () => goTo(i) })}
                     </React.Fragment>
                   ))
-                )}
+                ))}
               </>,
               'div',
             )}

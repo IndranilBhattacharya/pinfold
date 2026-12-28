@@ -24,12 +24,12 @@ import { renderSlot, slotProps } from '../slots';
 import { Tooltip } from '../tooltip/Tooltip';
 import type { AvatarApi, AvatarComponent, AvatarConfig, AvatarLoadingStatus, AvatarPerson, AvatarRootProps, AvatarSlot, AvatarState } from './types';
 
-const SIZES = ['xs', 'sm', 'md', 'lg', 'xl'];
+const SIZES = new Set(['xs', 'sm', 'md', 'lg', 'xl']);
 const filled = (node: unknown) => node != null && node !== false && node !== '';
 
 /** A head-and-shoulders glyph: the last step of the fallback chain. */
 const PERSON_ICON = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" focusable="false">
+  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" focusable="false">
     <circle cx="12" cy="9" r="3.6" />
     <path d="M5.5 19.5c1.2-3.2 3.7-4.8 6.5-4.8s5.3 1.6 6.5 4.8" />
   </svg>
@@ -59,7 +59,7 @@ function Face({ person, config, state: shared, slot, props, ...fromTooltip }: Fa
   useIsomorphicLayoutEffect(() => {
     const el = img.current;
     if (person.src) report('loading');
-    if (el && el.complete) settle(el.naturalWidth > 0 ? 'loaded' : 'error');
+    if (el?.complete) settle(el.naturalWidth > 0 ? 'loaded' : 'error');
   }, []);
 
   const state: AvatarState = { ...shared, loading: load };
@@ -67,7 +67,16 @@ function Face({ person, config, state: shared, slot, props, ...fromTooltip }: Fa
   const part = (name: AvatarSlot, content: React.ReactNode, base: PropsBag, tag = 'span') =>
     renderSlot(config, name, slotProps(config, name, base), state, content, (p, c) => React.createElement(tag, p, c));
   const name = person.alt ?? person.name;
-  const spoken = name ? (person.status ? `${name}, ${person.status}` : name) : undefined;
+  let spoken;
+  if (name) {
+    if (person.status) {
+      spoken = `${name}, ${person.status}`;
+    } else {
+      spoken = name;
+    }
+  } else {
+    spoken = undefined;
+  }
   const tone = config.tone && config.tone !== 'auto' ? config.tone : avatarTone(person.colorFrom ?? person.name ?? person.alt);
   const showImage = person.src && load !== 'error';
   const clickable = avatarClickable(person);
@@ -75,9 +84,32 @@ function Face({ person, config, state: shared, slot, props, ...fromTooltip }: Fa
   // The chain: picture, then your fallback, then the initials, then the icon.
   const custom = resolveNode(config.fallback, state) as React.ReactNode;
   const initials = person.initials ?? avatarInitials(person.name ?? person.alt);
-  const kind = filled(custom) ? 'custom' : initials ? 'initials' : 'icon';
-  const fallback = kind === 'custom' ? custom : kind === 'initials' ? initials : config.icon ?? PERSON_ICON;
+  let kind;
+  if (filled(custom)) {
+    kind = 'custom' as const;
+  } else if (initials) {
+    kind = 'initials' as const;
+  } else {
+    kind = 'icon' as const;
+  }
+  let fallback;
+  if (kind === 'custom') {
+    fallback = custom;
+  } else if (kind === 'initials') {
+    fallback = initials;
+  } else {
+    fallback = config.icon ?? PERSON_ICON;
+  }
 
+  const triggerProps = () => {
+    if (clickable) {
+      if (person.href) {
+        return { href: person.href, rel: buttonRel(undefined, undefined), onClick: (e: React.MouseEvent<HTMLElement>) => { person.onClick?.(e); followLink(e, person.href, ctx.navigate); } };
+      }
+      return { type: 'button', onClick: (e: React.MouseEvent<HTMLElement>) => person.onClick?.(e) };
+    }
+    return null;
+  };
   const own = mergeProps(
     {
       role: spoken && !clickable ? 'img' : undefined,
@@ -86,11 +118,7 @@ function Face({ person, config, state: shared, slot, props, ...fromTooltip }: Fa
       'data-tone': tone,
       'data-loaded': load === 'loaded' && person.src ? '' : undefined,
       'data-clickable': dataAttr(clickable),
-      ...(clickable
-        ? person.href
-          ? { href: person.href, rel: buttonRel(undefined, undefined), onClick: (e: React.MouseEvent<HTMLElement>) => { person.onClick?.(e); followLink(e, person.href, ctx.navigate); } }
-          : { type: 'button', onClick: (e: React.MouseEvent<HTMLElement>) => person.onClick?.(e) }
-        : null),
+      ...(triggerProps()),
     },
     // Tooltip handlers chain with the face's own (a click still reaches `onClick`).
     mergeProps(fromTooltip as PropsBag, props),
@@ -113,7 +141,16 @@ function Face({ person, config, state: shared, slot, props, ...fromTooltip }: Fa
       {person.status ? part('status', null, { className: cls('pinfold-avatar__status'), 'data-status': person.status, 'aria-hidden': true }) : null}
     </>
   );
-  const tag = clickable ? (person.href ? 'a' : 'button') : 'span';
+  let tag;
+  if (clickable) {
+    if (person.href) {
+      tag = 'a' as const;
+    } else {
+      tag = 'button' as const;
+    }
+  } else {
+    tag = 'span' as const;
+  }
   return renderSlot(config, slot, slot === 'root' ? own : slotProps(config, 'item', own), state, content, (p, c) => React.createElement(tag, p, c)) as React.ReactElement;
 }
 
@@ -141,7 +178,7 @@ export function useAvatar(input: AvatarConfig = {}): AvatarComponent {
   }
 
   const rawSize = config.size ?? ctx.size;
-  const preset = typeof rawSize === 'string' && SIZES.indexOf(rawSize) !== -1;
+  const preset = typeof rawSize === 'string' && SIZES.has(rawSize);
   const state: AvatarState = { size: preset ? (rawSize as AvatarState['size']) : 'custom', shape: config.shape ?? 'circle', group, loading: 'error' };
   const ring = config.ring === true ? 'auto' : config.ring || undefined;
 
@@ -190,13 +227,20 @@ export function useAvatar(input: AvatarConfig = {}): AvatarComponent {
     const label = config.surplus ? config.surplus({ count: rest, hidden: folded.slice() }) : `+${rest}`;
     const more = (props: PropsBag) => renderSlot(config, 'overflow', props, state, label, (p, c) => <span {...p}>{c}</span>) as React.ReactElement;
     const moreProps = slotProps(config, 'overflow', { className: cls('pinfold-avatar__item pinfold-avatar__overflow'), role: 'img', 'aria-label': `${rest} more`, 'data-tone': 'neutral', tabIndex: tip && hidden ? 0 : undefined });
+    const renderOverflow = () => {
+      if (rest > 0) {
+        if (tip && hidden) return <Tooltip content={hidden} delay={150} trigger={more(moreProps)} />;
+        return more(moreProps);
+      }
+      return null;
+    };
     const content = (
       <>
         {items.slice(0, shown).map((person, i) => (
           // Keyed by position and picture: a new src remounts the face, resetting its load state.
           <React.Fragment key={`${i}:${person.src ?? ''}`}>{face(<Face person={person} config={config} state={state} slot="item" props={{ className: cls('pinfold-avatar__item') }} />, person)}</React.Fragment>
         ))}
-        {rest > 0 ? (tip && hidden ? <Tooltip content={hidden} delay={150} trigger={more(moreProps)} /> : more(moreProps)) : null}
+        {renderOverflow()}
       </>
     );
     return renderSlot(config, 'root', root, state, content, (p, c) => <div {...p}>{c}</div>) as React.ReactElement;

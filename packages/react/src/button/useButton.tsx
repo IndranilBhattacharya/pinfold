@@ -149,13 +149,16 @@ export function useButton(input: ButtonConfig): ButtonComponent {
     );
 
     // Loading: the spinner takes the icon's place, so the label stays readable and the width barely moves.
+    const renderIcon = () => {
+      if (loading) {
+        return slot('spinner', null, { className: cls('pinfold-button__spinner'), 'aria-hidden': true, 'data-motion': 'essential' });
+      }
+      if (filled(icon)) return slot('icon', icon, { className: cls('pinfold-button__icon'), 'aria-hidden': true });
+      return null;
+    };
     const content = (
       <>
-        {loading
-          ? slot('spinner', null, { className: cls('pinfold-button__spinner'), 'aria-hidden': true, 'data-motion': 'essential' })
-          : filled(icon)
-            ? slot('icon', icon, { className: cls('pinfold-button__icon'), 'aria-hidden': true })
-            : null}
+        {renderIcon()}
         {filled(startContent) ? slot('startContent', startContent, { className: cls('pinfold-button__startContent') }) : null}
         {state.iconOnly ? null : slot('label', text, { className: cls('pinfold-button__label') })}
         {!state.iconOnly && filled(endContent) ? slot('endContent', endContent, { className: cls('pinfold-button__endContent') }) : null}

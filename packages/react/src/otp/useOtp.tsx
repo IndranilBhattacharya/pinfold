@@ -112,9 +112,20 @@ export function useOtp(input: OtpConfig): OtpComponent {
       }
       const char = value[i];
       const active = focused && i === at;
+      const displayCharacter = () => {
+        if (char) {
+          if (config.mask) return config.maskChar ?? '•';
+          return char;
+        }
+        if (active) return slot('caret', null, 'span');
+        if (filled(config.placeholder)) {
+          return <span className={config.unstyled ? undefined : 'pinfold-otp__placeholder'}>{config.placeholder}</span>;
+        }
+        return null;
+      };
       boxes.push(
         <React.Fragment key={i}>
-          {slot('slot', char ? (config.mask ? config.maskChar ?? '•' : char) : active ? slot('caret', null, 'span') : filled(config.placeholder) ? <span className={config.unstyled ? undefined : 'pinfold-otp__placeholder'}>{config.placeholder}</span> : null, 'span', {
+          {slot('slot', displayCharacter(), 'span', {
             'data-filled': dataAttr(!!char),
             'data-active': dataAttr(active),
             'data-new': dataAttr(i === fresh && !!char),
@@ -139,7 +150,7 @@ export function useOtp(input: OtpConfig): OtpComponent {
               autoCapitalize: 'characters',
               autoCorrect: 'off',
               spellCheck: false,
-              pattern: kind === 'numeric' ? `\\d{${length}}` : `[0-9A-Za-z]{${length}}`,
+              pattern: kind === 'numeric' ? String.raw`\d{${length}}` : `[0-9A-Za-z]{${length}}`,
               required: config.required || undefined,
               disabled: config.disabled || undefined,
               value,

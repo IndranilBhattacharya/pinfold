@@ -76,7 +76,7 @@ export interface FilterControlProps {
 /** Select rows cannot be empty strings: "any" is this value. */
 const ANY = '\u0000any';
 
-export function FilterControl({ type, tone, label, filter, options, setFilter, className, labels }: FilterControlProps): React.ReactElement {
+export function FilterControl({ type, tone, label, filter, options, setFilter, className, labels }: Readonly<FilterControlProps>): React.ReactElement {
   const cls = className ?? (() => undefined);
   const v = filter?.value;
   if (type === 'number' || type === 'date') {
@@ -91,7 +91,18 @@ export function FilterControl({ type, tone, label, filter, options, setFilter, c
     );
   }
   if (type === 'boolean' || type === 'enum') {
-    const current = type === 'boolean' ? (v === undefined || v === null ? '' : String(v)) : Array.isArray(v) ? toText(v[0] ?? '') : toText(v ?? '');
+    let current;
+    if (type === 'boolean') {
+      if (v === undefined || v === null) {
+        current = '' as const;
+      } else {
+        current = String(v);
+      }
+    } else if (Array.isArray(v)) {
+      current = toText(v[0] ?? '');
+    } else {
+      current = toText(v ?? '');
+    }
     return (
       <SubSelect
         label={label}
@@ -125,8 +136,15 @@ export interface EditorProps {
 }
 
 /** A cell's editor by type: Enter or leaving saves, Escape cancels, focus starts in it. */
-export function CellEditor({ type, editor, label, value, options, error, errorId, commit, cancel, className, tone }: EditorProps): React.ReactElement {
-  const kind = editor ?? (type === 'number' ? 'number' : type === 'date' ? 'date' : type === 'boolean' ? 'checkbox' : type === 'enum' && options.length ? 'select' : 'text');
+export function CellEditor({ type, editor, label, value, options, error, errorId, commit, cancel, className, tone }: Readonly<EditorProps>): React.ReactElement {
+  const editorType = () => {
+    if (type === 'number') return 'number' as const;
+    if (type === 'date') return 'date' as const;
+    if (type === 'boolean') return 'checkbox' as const;
+    if (type === 'enum' && options.length) return 'select' as const;
+    return 'text' as const;
+  };
+  const kind = editor ?? (editorType());
   const ref = React.useRef<HTMLInputElement & HTMLSelectElement>(null);
   const done = React.useRef(false);
   React.useEffect(() => {
@@ -164,20 +182,29 @@ export function CellEditor({ type, editor, label, value, options, error, errorId
   // A choice saves when picked; Escape, or leaving without a pick, cancels.
   if (kind === 'select')
     return (
-      <span
-        className="pinfold-table__editorSelect"
-        onKeyDown={(e) => {
-          e.stopPropagation();
-          if (e.key === 'Escape' && !(e.target as HTMLElement).closest('[aria-expanded="true"]')) cancel();
-        }}
-        onBlur={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) cancel();
-        }}
-      >
-        <SubSelect label={label} tone={tone} autoFocus value={toText(value)} options={options} onChange={(next) => commit(next)} />
+      <span className="pinfold-table__editorSelect">
+        <SubSelect label={label} tone={tone} autoFocus value={toText(value)} options={options}
+          onChange={(next) => commit(next)}
+          events={{
+            onKeyDown(e) {
+              e.stopPropagation();
+              if (e.key === 'Escape' && !(e.target as HTMLElement).closest('[aria-expanded="true"]')) cancel();
+            },
+            onBlur(e) {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) cancel();
+            },
+          }}
+        />
       </span>
     );
   if (kind === 'checkbox') return <CheckMark {...common} tone={tone} defaultChecked={!!value} />;
-  const text = kind === 'date' && typeof value === 'string' ? value.slice(0, 10) : value instanceof Date ? value.toISOString().slice(0, 10) : toText(value);
+  let text;
+  if (kind === 'date' && typeof value === 'string') {
+    text = value.slice(0, 10);
+  } else if (value instanceof Date) {
+    text = value.toISOString().slice(0, 10);
+  } else {
+    text = toText(value);
+  }
   return <input {...common} type={kind} defaultValue={text} />;
 }

@@ -1,0 +1,8 @@
+{
+  "name": "pinfold-canary-check",
+  "private": true,
+  "dependencies": {
+    "react": "19.3.0-canary-0572957b-20261221",
+    "react-dom": "19.3.0-canary-0572957b-20261221"
+  }
+}

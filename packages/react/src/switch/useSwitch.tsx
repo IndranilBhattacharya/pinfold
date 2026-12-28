@@ -9,7 +9,7 @@ import type { SwitchApi, SwitchComponent, SwitchConfig, SwitchRootProps, SwitchS
 
 // Both marks are drawn; the input's state picks one in CSS, so it works uncontrolled and before hydration.
 const THUMB_ICONS = (
-  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round" focusable="false">
+  <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round" focusable="false">
     <path className="pinfold-switch__on" d="M4.5 8.5l2.5 2.5 4.5-5" />
     <path className="pinfold-switch__off" d="M5.5 5.5l5 5m0-5l-5 5" />
   </svg>
@@ -82,7 +82,18 @@ export function useSwitch(input: SwitchConfig): SwitchComponent {
       statusIcon: 'pinfold-field__icon',
       validating: 'pinfold-field__validating',
     };
-    const thumb = config.thumbIcon === undefined ? (state.variant === 'icon' ? THUMB_ICONS : null) : typeof config.thumbIcon === 'function' ? config.thumbIcon(state) : config.thumbIcon;
+    let thumb;
+    if (config.thumbIcon === undefined) {
+      if (state.variant === 'icon') {
+        thumb = THUMB_ICONS;
+      } else {
+        thumb = null;
+      }
+    } else if (typeof config.thumbIcon === 'function') {
+      thumb = config.thumbIcon(state);
+    } else {
+      thumb = config.thumbIcon;
+    }
     const slot = (name: string, content: React.ReactNode, tag: string, base: PropsBag = {}) => {
       const key = name as SwitchSlot;
       return renderSlot(config, key, slotProps(config, key, { className: config.unstyled ? undefined : cn(`pinfold-switch__${name}`, shared[key]), ...base }), state, content, (p, c) => React.createElement(tag, p, c));

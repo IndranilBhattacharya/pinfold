@@ -141,7 +141,12 @@ export function useListNav({ rows, open, selected, listId }: ListNavOptions) {
   // Opening puts the active row on the selected one, else the first that can be chosen.
   const start = (edge?: 'first' | 'last') => {
     const at = rows.findIndex((r) => selected.includes(r.value) && !r.disabled);
-    setActive(edge === 'last' ? edgeEnabled(disabled, true) : edge === 'first' || at < 0 ? edgeEnabled(disabled) : at);
+    const initialIndex = () => {
+      if (edge === 'last') return edgeEnabled(disabled, true);
+      if (edge === 'first' || at < 0) return edgeEnabled(disabled);
+      return at;
+    };
+    setActive(initialIndex());
   };
   // The list changed under the active row (filtering): keep it in range and on a row that can be chosen.
   React.useEffect(() => {
@@ -207,7 +212,7 @@ export function useListWindow(rows: Row[], open: boolean, active: number, list: 
     const el = list.current;
     if (!on || !el) return;
     const first = el.querySelector<HTMLElement>('[role="option"]');
-    if (first && first.offsetHeight) rowH.current = first.offsetHeight;
+    if (first?.offsetHeight) rowH.current = first.offsetHeight;
     const read = () => setView({ top: el.scrollTop, height: el.clientHeight || 320 });
     read();
     el.addEventListener('scroll', read, { passive: true });
@@ -260,13 +265,15 @@ export function avatarNode(avatar: React.ReactNode): React.ReactNode {
 export function renderRows(o: RenderOptions): React.ReactNode {
   const option = ([row, i]: [Row, number]) => {
     const isSelected = o.selected.includes(row.value);
-    const label = o.query && typeof row.label === 'string' ? highlight(row.label, o.query, o.unstyled ? undefined : 'pinfold-select__match') : row.label;
+    const matchClass = o.unstyled ? undefined : 'pinfold-select__match';
+    const label = o.query && typeof row.label === 'string' ? highlight(row.label, o.query, matchClass) : row.label;
+    const checkMark = isSelected ? CHECK_ICON : null;
     return (
       <React.Fragment key={row.value}>
         {o.slot(
           'option',
           <>
-            {o.checks === false ? null : o.slot('check', isSelected ? CHECK_ICON : null, 'span', { 'aria-hidden': true })}
+            {o.checks === false ? null : o.slot('check', checkMark, 'span', { 'aria-hidden': true })}
             {row.avatar != null ? o.slot('avatar', avatarNode(row.avatar), 'span', { 'aria-hidden': true }) : null}
             {row.icon != null ? o.slot('icon', row.icon, 'span', { 'aria-hidden': true }) : null}
             <span className={o.unstyled ? undefined : 'pinfold-select__text'}>

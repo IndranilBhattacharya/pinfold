@@ -88,7 +88,13 @@ export type StepStatus = 'complete' | 'current' | 'upcoming' | 'error';
 
 /** A step's status from the current step (0-based). Past the last step, every step is complete. */
 export function stepStatus(index: number, current: number): StepStatus {
-  return index < current ? 'complete' : index === current ? 'current' : 'upcoming';
+  if (index < current) {
+    return 'complete';
+  }
+  if (index === current) {
+    return 'current';
+  }
+  return 'upcoming';
 }
 
 /** Options with no visible effect in the current config. */

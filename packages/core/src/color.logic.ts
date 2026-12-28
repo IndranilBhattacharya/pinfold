@@ -19,18 +19,18 @@ export interface Hsva {
 export type ColorFormat = 'hex' | 'rgb' | 'hsl' | 'oklch';
 
 
-const clamp01 = (n: number) => (n < 0 ? 0 : n > 1 ? 1 : n);
+const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 const round = (n: number, places = 0) => Math.round(n * 10 ** places) / 10 ** places;
 const toLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const toGamma = (c: number) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
 
 /** A number, a percentage (of `scale`), or NaN. */
 function num(token: string | undefined, scale = 1): number {
-  if (token === undefined) return NaN;
+  if (token === undefined) return Number.NaN;
   const t = token.trim();
-  if (t.endsWith('%')) return (parseFloat(t) / 100) * scale;
-  if (t.endsWith('deg')) return parseFloat(t);
-  return /^-?[\d.]+(e-?\d+)?$/i.test(t) ? parseFloat(t) : NaN;
+  if (t.endsWith('%')) return (Number.parseFloat(t) / 100) * scale;
+  if (t.endsWith('deg')) return Number.parseFloat(t);
+  return /^-?[\d.]+(e-?\d+)?$/i.test(t) ? Number.parseFloat(t) : Number.NaN;
 }
 
 /** Any of `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `hsl()` or `oklch()` (old and new syntax); null otherwise. */
@@ -41,7 +41,7 @@ export function parseColor(input: string | null | undefined): Rgba | null {
   if (hex) {
     let h = hex[1];
     if (h.length <= 4) h = h.split('').map((c) => c + c).join('');
-    const n = (i: number) => parseInt(h.slice(i, i + 2), 16) / 255;
+    const n = (i: number) => Number.parseInt(h.slice(i, i + 2), 16) / 255;
     return { r: n(0), g: n(2), b: n(4), a: h.length === 8 ? round(n(6), 3) : 1 };
   }
   const fn = /^(rgba?|hsla?|oklch)\((.*)\)$/.exec(s);
@@ -69,7 +69,11 @@ export function rgbToHsv({ r, g, b, a }: Rgba): Hsva {
   const max = Math.max(r, g, b);
   const d = max - Math.min(r, g, b);
   let h = 0;
-  if (d) h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  if (d) {
+    if (max === r) h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+  }
   return { h: (h * 60 + 360) % 360, s: max ? d / max : 0, v: max, a };
 }
 
@@ -84,18 +88,19 @@ export function hsvToRgb({ h, s, v }: Hsva): [number, number, number] {
 /** A colour as text in the given format; alpha is written only when below 1. */
 export function formatColor(c: Rgba, format: ColorFormat = 'hex'): string {
   const a = round(c.a, 2);
+  const alpha = a < 1 ? ` / ${a}` : '';
   const byte = (n: number) => Math.round(clamp01(n) * 255);
-  if (format === 'rgb') return `rgb(${byte(c.r)} ${byte(c.g)} ${byte(c.b)}${a < 1 ? ` / ${a}` : ''})`;
+  if (format === 'rgb') return `rgb(${byte(c.r)} ${byte(c.g)} ${byte(c.b)}${alpha})`;
   if (format === 'hsl') {
     const { h, s, v } = rgbToHsv(c);
     const l = v * (1 - s / 2);
     const sl = l === 0 || l === 1 ? 0 : (v - l) / Math.min(l, 1 - l);
-    return `hsl(${round(h)} ${round(sl * 100)}% ${round(l * 100)}%${a < 1 ? ` / ${a}` : ''})`;
+    return `hsl(${round(h)} ${round(sl * 100)}% ${round(l * 100)}%${alpha})`;
   }
   if (format === 'oklch') {
     // A grey has no hue: 0 rather than noise.
     const [L, C, H] = linearRgbToOklch(...([c.r, c.g, c.b].map(toLinear) as [number, number, number]));
-    return `oklch(${round(L * 100, 1)}% ${round(C, 3)} ${round(H, 1)}${a < 1 ? ` / ${a}` : ''})`;
+    return `oklch(${round(L * 100, 1)}% ${round(C, 3)} ${round(H, 1)}${alpha})`;
   }
   const hex = '#' + [c.r, c.g, c.b].map((n) => byte(n).toString(16).padStart(2, '0')).join('');
   return a < 1 ? hex + byte(a).toString(16).padStart(2, '0') : hex;

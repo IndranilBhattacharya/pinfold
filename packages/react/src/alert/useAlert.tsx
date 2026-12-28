@@ -61,8 +61,13 @@ export function useAlert(input: AlertConfig = {}): AlertComponent {
 
   const iconPlacement = config.iconPlacement ?? 'start';
   const actionsPlacement = config.actionsPlacement ?? 'below';
-  const getRootProps = (props?: PropsBag): PropsBag =>
-    mergeProps(
+  const getRootProps = (props?: PropsBag): PropsBag => {
+    const transitionState = () => {
+      if (closed) return 'closed' as const;
+      if (dismissed) return 'closing' as const;
+      return 'open' as const;
+    };
+    return mergeProps(
       {
         role: alertRole(config.live),
         hidden: closed ? true : undefined,
@@ -73,12 +78,13 @@ export function useAlert(input: AlertConfig = {}): AlertComponent {
         'data-icon-align': config.iconAlign ?? 'title',
         'data-icon-variant': config.iconVariant ?? 'tile',
         'data-actions-placement': actionsPlacement,
-        'data-state': closed ? 'closed' : dismissed ? 'closing' : 'open',
+        'data-state': transitionState(),
         'data-animate': ctx.disableAnimation ? undefined : '',
         'data-unstyled': config.unstyled ? '' : undefined,
       },
       props,
     );
+  };
 
   const render = (rootProps?: AlertRootProps): React.ReactElement => {
     const cls = (name: string) => (config.unstyled ? undefined : name);
@@ -99,10 +105,17 @@ export function useAlert(input: AlertConfig = {}): AlertComponent {
     // Defaults for the buttons: small, the first tinted in the alert tone, the rest quiet; on a
     // solid alert, solid neutral buttons, opaque so they read on any tone. Each action's own config wins.
     const solid = state.variant === 'solid';
-    const button = (action: ButtonConfig, i: number) => (
-      <Button key={i} size="sm" tone={solid || i > 0 ? 'neutral' : state.tone} variant={solid ? 'solid' : i === 0 ? 'soft' : 'ghost'} {...action} />
+    const button = (action: ButtonConfig, i: number) => {
+      const actionVariant = () => {
+        if (solid) return 'solid' as const;
+        if (i === 0) return 'soft' as const;
+        return 'ghost' as const;
+      };
+      return (
+      <Button key={i} size="sm" tone={solid || i > 0 ? 'neutral' : state.tone} variant={actionVariant()} {...action} />
     );
-    const actionsNode = actions.length ? slot('actions', actions.map(button)) : null;
+    };
+    const actionsNode = actions.length ? slot('actions', actions.map((entry, index) => button(entry, index))) : null;
     const content = closed ? null : (
       <>
         {filled(icon) ? slot('icon', icon, { 'aria-hidden': true }, 'span') : null}

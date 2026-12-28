@@ -85,9 +85,9 @@ export function useResizable(input: ResizableConfig): ResizableComponent {
       handle.removeEventListener('pointermove', onMove);
       handle.removeEventListener('pointerup', stop);
       handle.removeEventListener('pointercancel', stop);
-      handle.removeAttribute('data-dragging');
+      delete handle.dataset.dragging;
     };
-    handle.setAttribute('data-dragging', '');
+    handle.dataset.dragging = '';
     handle.addEventListener('pointermove', onMove);
     handle.addEventListener('pointerup', stop);
     handle.addEventListener('pointercancel', stop);
@@ -117,14 +117,15 @@ export function useResizable(input: ResizableConfig): ResizableComponent {
     const stepSize = config.step ?? 5;
     const content = panels.map((p, i) => {
       const id = `${base}-panel-${i}`;
-      const handleName = `Resize ${p.label ?? `panel ${i + 1}`}`;
+      const handleName = `Resize ${p.label ?? 'panel ' + (i + 1)}`;
+      const renderGrip = () => config.handle === 'grip' ? slot('grip', null, 'span', { 'aria-hidden': true }) : null;
       return (
         <React.Fragment key={p.id}>
           {slot('panel', p.content, 'div', { id, 'aria-label': p.label ? `${config.label}: ${p.label}` : undefined, role: p.label ? 'region' : undefined, style: { flexBasis: `${sizes[i] ?? 0}%` } })}
           {i < panels.length - 1
             ? slot(
                 'handle',
-                config.handle === 'grip' ? slot('grip', null, 'span', { 'aria-hidden': true }) : null,
+                renderGrip(),
                 'div',
                 {
                   role: 'separator',
@@ -140,9 +141,38 @@ export function useResizable(input: ResizableConfig): ResizableComponent {
                   onDoubleClick: () => commit(resizePanels(sizes, i, defaults[i] - sizes[i], mins, maxs)),
                   onKeyDown: (event: React.KeyboardEvent) => {
                     const rtl = ctx.dir === 'rtl' && orientation === 'horizontal';
-                    const grow = orientation === 'horizontal' ? (rtl ? 'ArrowLeft' : 'ArrowRight') : 'ArrowDown';
-                    const shrink = orientation === 'horizontal' ? (rtl ? 'ArrowRight' : 'ArrowLeft') : 'ArrowUp';
-                    const delta = event.key === grow ? stepSize : event.key === shrink ? -stepSize : event.key === 'Home' ? -100 : event.key === 'End' ? 100 : 0;
+                    let grow;
+                    if (orientation === 'horizontal') {
+                      if (rtl) {
+                        grow = 'ArrowLeft' as const;
+                      } else {
+                        grow = 'ArrowRight' as const;
+                      }
+                    } else {
+                      grow = 'ArrowDown' as const;
+                    }
+                    let shrink;
+                    if (orientation === 'horizontal') {
+                      if (rtl) {
+                        shrink = 'ArrowRight' as const;
+                      } else {
+                        shrink = 'ArrowLeft' as const;
+                      }
+                    } else {
+                      shrink = 'ArrowUp' as const;
+                    }
+                    let delta;
+                    if (event.key === grow) {
+                      delta = stepSize;
+                    } else if (event.key === shrink) {
+                      delta = -stepSize;
+                    } else if (event.key === 'Home') {
+                      delta = -100;
+                    } else if (event.key === 'End') {
+                      delta = 100 as const;
+                    } else {
+                      delta = 0 as const;
+                    }
                     if (!delta) return;
                     event.preventDefault();
                     move(i, delta);

@@ -18,6 +18,10 @@ The framework-free core engine of [Pinfold](https://pinfold.indranildev.in): com
 
 Zero runtime dependencies and zero framework imports: an automated test fails the build if any framework dependency is ever referenced in core. Used directly by `@pinfold/react` and available independently to generate themes, inspect component metadata, or create custom framework adapters.
 
+## Table workers
+
+Use `createTableWorkerHandler(rows, columns)` inside a dedicated worker and `createTableWorkerSource(worker, rowCount)` on the main thread. The handler caches the latest query index. Keep rows immutable and filters JSON-compatible. Call `source.dispose()` when replacing the dataset or unmounting the table. See the [Table guide](https://github.com/IndranilBhattacharya/pinfold/blob/main/docs/components/table.md).
+
 ## Palette Engine
 
 ```ts

@@ -22,17 +22,43 @@ export function nextIndexFromKey(
 ): number | null {
   if (count === 0) return null;
 
-  const forward = orientation === 'vertical' ? 'ArrowDown' : dir === 'rtl' ? 'ArrowLeft' : 'ArrowRight';
-  const backward = orientation === 'vertical' ? 'ArrowUp' : dir === 'rtl' ? 'ArrowRight' : 'ArrowLeft';
+  let forward;
+  if (orientation === 'vertical') {
+    forward = 'ArrowDown' as const;
+  } else if (dir === 'rtl') {
+    forward = 'ArrowLeft' as const;
+  } else {
+    forward = 'ArrowRight' as const;
+  }
+  let backward;
+  if (orientation === 'vertical') {
+    backward = 'ArrowUp' as const;
+  } else if (dir === 'rtl') {
+    backward = 'ArrowRight' as const;
+  } else {
+    backward = 'ArrowLeft' as const;
+  }
 
   switch (key) {
     case forward: {
       const next = current + 1;
-      return next < count ? next : loop ? 0 : current;
+      if (next < count) {
+        return next;
+      }
+      if (loop) {
+        return 0;
+      }
+      return current;
     }
     case backward: {
       const prev = current - 1;
-      return prev >= 0 ? prev : loop ? count - 1 : current;
+      if (prev >= 0) {
+        return prev;
+      }
+      if (loop) {
+        return count - 1;
+      }
+      return current;
     }
     case 'Home':
       return 0;

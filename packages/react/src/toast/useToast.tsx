@@ -147,10 +147,10 @@ export function useToast(input: ToastConfig = {}): ToastComponent {
     const box = list.current;
     if (!box) return;
     const items = Array.from(box.children) as HTMLElement[];
-    const gap = parseFloat(getComputedStyle(box).rowGap) || 0;
+    const gap = Number.parseFloat(getComputedStyle(box).rowGap) || 0;
     // Read the entire pile before writing styles, including simultaneous dismissals.
     const heights = items.map((el) => el.offsetHeight);
-    const front = heights[items.findIndex((el) => !el.hasAttribute('data-leaving'))] ?? 0;
+    const front = heights[items.findIndex((el) => el.dataset.leaving === undefined)] ?? 0;
     const leaving: HTMLElement[] = [];
     const towardEdge = state.placement.startsWith('top') ? -1 : 1;
     let offset = 0;
@@ -161,8 +161,8 @@ export function useToast(input: ToastConfig = {}): ToastComponent {
       const height = heights[i];
       // The newest paints on top: it comes first in the DOM, so the order is set here.
       el.style.zIndex = String(items.length - index);
-      if (el.hasAttribute('data-leaving')) {
-        if (!el.hasAttribute('data-closing')) {
+      if (el.dataset.leaving !== undefined) {
+        if (el.dataset.closing === undefined) {
           el.style.blockSize = `${height}px`;
           leaving.push(el);
         }
@@ -181,7 +181,7 @@ export function useToast(input: ToastConfig = {}): ToastComponent {
       box.getBoundingClientRect();
       for (const el of leaving) {
         el.style.blockSize = '0px';
-        el.setAttribute('data-closing', '');
+        el.dataset.closing = '';
       }
     }
     box.style.setProperty('--pinfold-tst-room', `${room}px`);
@@ -264,7 +264,14 @@ export function useToast(input: ToastConfig = {}): ToastComponent {
       if (event.button !== 0 || (event.target as Element).closest('button, a, input, select, textarea')) return;
       const el = event.currentTarget;
       const rtl = getComputedStyle(el).direction === 'rtl';
-      const edge = state.placement.endsWith('end') ? 1 : state.placement.endsWith('start') ? -1 : 0;
+      let edge;
+      if (state.placement.endsWith('end')) {
+        edge = 1 as const;
+      } else if (state.placement.endsWith('start')) {
+        edge = -1;
+      } else {
+        edge = 0 as const;
+      }
       const toward = edge * (rtl ? -1 : 1);
       const x0 = event.clientX;
       const t0 = performance.now();
@@ -276,14 +283,14 @@ export function useToast(input: ToastConfig = {}): ToastComponent {
         // Against the edge it resists.
         dx = toward && d * toward < 0 ? d / 4 : d;
         if (Math.abs(dx) < 4) return;
-        el.setAttribute('data-swiping', '');
+        el.dataset.swiping = '';
         el.style.transition = 'none';
         el.style.translate = `${dx}px 0`;
         el.style.opacity = String(1 - Math.min(Math.abs(dx) / width, 1) * 0.7);
       };
       trackPointer(event, move, (commit) => {
         if (!commit) dx = 0;
-        el.removeAttribute('data-swiping');
+        delete el.dataset.swiping;
         const fast = Math.abs(dx) > 24 && Math.abs(dx) / (performance.now() - t0) > 0.6;
         const out = (Math.abs(dx) > width / 3 || fast) && (!toward || dx * toward > 0);
         el.style.transition = motion ? 'translate 200ms ease-out, opacity 200ms ease-out' : 'none';
@@ -309,7 +316,7 @@ export function useToast(input: ToastConfig = {}): ToastComponent {
       };
       const icon = toast.icon === undefined ? <ToneIcon tone={tone} /> : toast.icon;
       let ver = versions.current.get(toast.id);
-      if (!ver || ver.last !== toast) {
+      if (ver?.last !== toast) {
         ver = { last: toast, count: (ver?.count ?? 0) + 1 };
         versions.current.set(toast.id, ver);
       }

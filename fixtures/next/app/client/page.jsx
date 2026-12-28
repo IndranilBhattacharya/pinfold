@@ -10,7 +10,7 @@ export default function ClientPage() {
     id: 'client-faq',
     items: [
       { id: 'one', title: 'Client question one', content: 'Client answer one' },
-      { id: 'two', title: 'Client question two', content: (s) => (s.open ? 'Client answer two' : 'Client answer two') },
+      { id: 'two', title: 'Client question two', content: () => 'Client answer two' },
     ],
     onValueChange: (ids) => setLast(ids.join(',')),
   });

@@ -24,7 +24,7 @@ const opaque = (c: Rgba) => formatColor({ ...c, a: 1 }, 'rgb');
 const every = (c: Rgba): ColorPickerValue => ({ hex: formatColor(c, 'hex'), rgb: formatColor(c, 'rgb'), hsl: formatColor(c, 'hsl'), oklch: formatColor(c, 'oklch'), alpha: Math.round(c.a * 100) / 100 });
 /** A grey has no hue, black no saturation: keep what the picker had so the thumbs do not jump. */
 const keepShape = (next: Hsva, prev: Hsva): Hsva => ({ ...next, h: next.s === 0 || next.v === 0 ? prev.h : next.h, s: next.v === 0 ? prev.s : next.s });
-const clamp = (n: number) => (n < 0 ? 0 : n > 1 ? 1 : n);
+const clamp = (n: number) => Math.min(1, Math.max(0, n));
 const isGroup = (s: ColorPickerSwatch | ColorPickerSwatchGroup): s is ColorPickerSwatchGroup => typeof s === 'object' && 'colors' in s;
 const SHARED: Record<string, string> = { description: 'pinfold-field__description', error: 'pinfold-field__error', statusIcon: 'pinfold-field__icon', validating: 'pinfold-field__validating' };
 
@@ -92,7 +92,7 @@ export function useColorPicker(input: ColorPickerConfig): ColorPickerComponent {
 
   const fromPointer = (event: { clientX: number; clientY: number }) => {
     const box = area.current?.getBoundingClientRect();
-    if (!box || !box.width || !box.height) return;
+    if (!box?.width || !box.height) return;
     commit({ ...hsva, s: clamp((event.clientX - box.left) / box.width), v: clamp(1 - (event.clientY - box.top) / box.height) });
   };
 
@@ -315,15 +315,20 @@ export function useColorPicker(input: ColorPickerConfig): ColorPickerComponent {
           ? slot(
               'swatches',
               swatchGroups.map((g, n) =>
-                g.label === undefined ? (
-                  grouped ? (
-                    <span key={n} className={cls('pinfold-colorpicker__swatchRow')}>
-                      {g.colors.map((sw) => swatch(sw, undefined))}
-                    </span>
-                  ) : (
+                {
+                if (g.label === undefined) {
+                  if (grouped) {
+                    return (
+                      <span key={n} className={cls('pinfold-colorpicker__swatchRow')}>
+                        {g.colors.map((sw) => swatch(sw, undefined))}
+                      </span>
+                    );
+                  }
+                  return (
                     <React.Fragment key={n}>{g.colors.map((sw) => swatch(sw, undefined))}</React.Fragment>
-                  )
-                ) : (
+                  );
+                }
+                return (
                   <React.Fragment key={g.label + n}>
                     {slot(
                       'swatchGroup',
@@ -335,7 +340,8 @@ export function useColorPicker(input: ColorPickerConfig): ColorPickerComponent {
                       { role: 'group', 'aria-labelledby': `${base}-swatches-${n}` },
                     )}
                   </React.Fragment>
-                ),
+                );
+              },
               ),
               'div',
               { role: 'group', 'aria-label': labels.swatches ?? 'Swatches', 'data-grouped': dataAttr(grouped) },

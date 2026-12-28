@@ -115,7 +115,10 @@ export function useNavbar(input: NavbarConfig): NavbarComponent {
       const y = top();
       setScrolled(y > 8);
       // Hide only once well past the bar, and only on a real move down; any move up brings it back.
-      if (config.hideOnScroll) setHidden(y > 120 && y > last + 2 ? true : y < last - 2 ? false : (h) => h);
+      if (config.hideOnScroll) {
+        if (y > 120 && y > last + 2) setHidden(true);
+        else if (y < last - 2) setHidden(false);
+      }
       last = y;
     };
     const onScroll = () => {
@@ -144,7 +147,7 @@ export function useNavbar(input: NavbarConfig): NavbarComponent {
       cells.forEach((cell, i) => {
         if (cell.offsetWidth > 0) widths.current[i] = cell.offsetWidth;
       });
-      const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+      const gap = Number.parseFloat(getComputedStyle(row).columnGap) || 0;
       const more = row.querySelector<HTMLElement>(':scope > [data-nav-more]')?.offsetWidth ?? 88;
       const room = row.clientWidth;
       if (room <= 0) return setFit(null);
@@ -235,21 +238,28 @@ export function useNavbar(input: NavbarConfig): NavbarComponent {
       getRootProps(mergeProps({ className: config.unstyled ? config.className : cn('pinfold pinfold-navbar', config.className), style: vars || config.style ? { ...vars, ...config.style } : undefined }, rootProps)),
     );
 
-    const brand = config.brand == null ? null : isBrand(config.brand) ? (
-      slot(
-        'brand',
-        <>
-          {config.brand.logo}
-          <span>{config.brand.label}</span>
-        </>,
-        config.brand.href !== undefined ? 'a' : 'span',
-        config.brand.href !== undefined
-          ? { href: config.brand.href, onClick: (event: React.MouseEvent) => followLink(event, (config.brand as NavbarBrand).href, config.onNavigate ? (href) => config.onNavigate!(href, event) : ctx.navigate) }
-          : {},
-      )
-    ) : (
-      slot('brand', config.brand as React.ReactNode, 'span')
-    );
+    const renderBrand = () => {
+      if (config.brand == null) return null;
+      if (isBrand(config.brand)) {
+        return (
+          slot(
+            'brand',
+            <>
+              {config.brand.logo}
+              <span>{config.brand.label}</span>
+            </>,
+            config.brand.href !== undefined ? 'a' : 'span',
+            config.brand.href !== undefined
+              ? { href: config.brand.href, onClick: (event: React.MouseEvent) => followLink(event, (config.brand as NavbarBrand).href, config.onNavigate ? (href) => config.onNavigate!(href, event) : ctx.navigate) }
+              : {},
+          )
+        );
+      }
+      return (
+        slot('brand', config.brand as React.ReactNode, 'span')
+      );
+    };
+    const brand = renderBrand();
 
     /** A link's rows as a menu's rows: for dropdowns and for "More". */
     const menuRows = (list: ReadonlyArray<NavbarItem | string>): MenuItem[] =>
@@ -279,18 +289,27 @@ export function useNavbar(input: NavbarConfig): NavbarComponent {
         'aria-disabled': item.disabled || undefined,
         tabIndex: over ? -1 : undefined,
       };
-      const control = item.items?.length ? (
-        <Menu
-          items={menuRows(item.items)}
-          size={state.size}
-          offset={config.menuOffset}
-          trigger={slot('link', linkContent(item, true), 'button', { type: 'button', ...common }) as React.ReactElement}
-        />
-      ) : item.href !== undefined ? (
-        slot('link', linkContent(item, false), 'a', { href: item.disabled ? undefined : item.href, target: item.target, rel: item.target === '_blank' ? 'noreferrer' : undefined, ...common, onClick: (event: React.MouseEvent) => choose(item, event) })
-      ) : (
-        slot('link', linkContent(item, false), 'button', { type: 'button', ...common, onClick: (event: React.MouseEvent) => choose(item, event) })
-      );
+      const renderControl = () => {
+        if (item.items?.length) {
+          return (
+            <Menu
+              items={menuRows(item.items)}
+              size={state.size}
+              offset={config.menuOffset}
+              trigger={slot('link', linkContent(item, true), 'button', { type: 'button', ...common }) as React.ReactElement}
+            />
+          );
+        }
+        if (item.href !== undefined) {
+          return (
+            slot('link', linkContent(item, false), 'a', { href: item.disabled ? undefined : item.href, target: item.target, rel: item.target === '_blank' ? 'noreferrer' : undefined, ...common, onClick: (event: React.MouseEvent) => choose(item, event) })
+          );
+        }
+        return (
+          slot('link', linkContent(item, false), 'button', { type: 'button', ...common, onClick: (event: React.MouseEvent) => choose(item, event) })
+        );
+      };
+      const control = renderControl();
       return (
         <React.Fragment key={key}>
           {slot('item', control, 'li', {
@@ -332,20 +351,30 @@ export function useNavbar(input: NavbarConfig): NavbarComponent {
         const key = keyOf(item);
         const current = keyOf(item) === value;
         const own: PropsBag = { [ITEM]: { ...item, key, current, overflowed: false }, 'data-current': dataAttr(current), 'data-depth': depth, 'aria-current': current ? 'page' : undefined, 'aria-disabled': item.disabled || undefined };
-        return (
-          <React.Fragment key={key}>
-            {item.items?.length ? (
+        const handleChoice = (event: React.MouseEvent) => choose(item, event);
+        const renderNestedItem = () => {
+          if (item.items?.length) {
+            return (
               <>
                 <span className={cls('pinfold-navbar__panelGroup')} data-depth={depth}>
                   {item.label}
                 </span>
                 {panelRows(item.items, depth + 1)}
               </>
-            ) : item.href !== undefined ? (
-              slot('panelLink', linkContent(item, false), 'a', { href: item.disabled ? undefined : item.href, target: item.target, ...own, onClick: (event: React.MouseEvent) => choose(item, event) })
-            ) : (
-              slot('panelLink', linkContent(item, false), 'button', { type: 'button', ...own, onClick: (event: React.MouseEvent) => choose(item, event) })
-            )}
+            );
+          }
+          if (item.href !== undefined) {
+            return (
+              slot('panelLink', linkContent(item, false), 'a', { href: item.disabled ? undefined : item.href, target: item.target, ...own, onClick: handleChoice })
+            );
+          }
+          return (
+            slot('panelLink', linkContent(item, false), 'button', { type: 'button', ...own, onClick: handleChoice })
+          );
+        };
+        return (
+          <React.Fragment key={key}>
+            {renderNestedItem()}
           </React.Fragment>
         );
       });
@@ -354,11 +383,12 @@ export function useNavbar(input: NavbarConfig): NavbarComponent {
     const tools = config.tools ?? [];
     const toolNode = (tool: NavbarTool, i: number): React.ReactNode => {
       if (tool.content != null) return <React.Fragment key={tool.id ?? i}>{slot('tool', tool.content, 'span', { [ITEM]: tool, 'data-tool': tool.id ?? tool.label })}</React.Fragment>;
+      const badgeContent = tool.badge === true ? null : tool.badge;
       const inner = (
         <>
           {tool.icon != null ? slot('icon', tool.icon, 'span', { 'aria-hidden': true }) : null}
           {tool.showLabel || tool.icon == null ? <span>{tool.label}</span> : null}
-          {tool.badge != null && tool.badge !== false ? slot('toolBadge', tool.badge === true ? null : tool.badge, 'span', { 'data-dot': dataAttr(tool.badge === true) }) : null}
+          {tool.badge != null && tool.badge !== false ? slot('toolBadge', badgeContent, 'span', { 'data-dot': dataAttr(tool.badge === true) }) : null}
         </>
       );
       const own: PropsBag = {
@@ -367,7 +397,7 @@ export function useNavbar(input: NavbarConfig): NavbarComponent {
         'data-labelled': dataAttr(tool.showLabel || tool.icon == null),
         'data-active': dataAttr(tool.active),
         'aria-label': tool.showLabel || tool.icon == null ? undefined : tool.label,
-        'aria-pressed': tool.active === undefined ? undefined : tool.active,
+        'aria-pressed': tool.active,
         'aria-disabled': tool.disabled || undefined,
         title: tool.showLabel || tool.icon == null ? undefined : tool.label,
       };
@@ -376,13 +406,22 @@ export function useNavbar(input: NavbarConfig): NavbarComponent {
         tool.onClick?.(event);
         if (tool.href !== undefined) followLink(event, tool.href, config.onNavigate ? (href) => config.onNavigate!(href, event) : ctx.navigate, tool.target);
       };
-      const control = tool.menu?.length ? (
-        <Menu items={tool.menu} size={state.size} offset={config.menuOffset} placement="bottom-end" trigger={slot('tool', inner, 'button', { type: 'button', ...own }) as React.ReactElement} />
-      ) : tool.href !== undefined ? (
-        slot('tool', inner, 'a', { href: tool.disabled ? undefined : tool.href, target: tool.target, ...own, onClick: press })
-      ) : (
-        slot('tool', inner, 'button', { type: 'button', ...own, onClick: press })
-      );
+      const renderTool = () => {
+        if (tool.menu?.length) {
+          return (
+            <Menu items={tool.menu} size={state.size} offset={config.menuOffset} placement="bottom-end" trigger={slot('tool', inner, 'button', { type: 'button', ...own }) as React.ReactElement} />
+          );
+        }
+        if (tool.href !== undefined) {
+          return (
+            slot('tool', inner, 'a', { href: tool.disabled ? undefined : tool.href, target: tool.target, ...own, onClick: press })
+          );
+        }
+        return (
+          slot('tool', inner, 'button', { type: 'button', ...own, onClick: press })
+        );
+      };
+      const control = renderTool();
       return <React.Fragment key={tool.id ?? i}>{control}</React.Fragment>;
     };
     // Folded, a tool stays in the bar, moves into the panel as a row, or goes away: its own choice.
@@ -402,11 +441,13 @@ export function useNavbar(input: NavbarConfig): NavbarComponent {
             { ref: list, role: 'list' },
           )
         : null;
+    const toggleIcon = menuOpen ? CLOSE_ICON : MENU_ICON;
+    const toggleLabel = menuOpen ? config.labels?.closeMenu ?? 'Close menu' : config.labels?.openMenu ?? 'Open menu';
     const toggleButton = collapsed
-      ? slot('toggle', menuOpen ? CLOSE_ICON : MENU_ICON, 'button', {
+      ? slot('toggle', toggleIcon, 'button', {
           ref: toggle,
           type: 'button',
-          'aria-label': menuOpen ? config.labels?.closeMenu ?? 'Close menu' : config.labels?.openMenu ?? 'Open menu',
+          'aria-label': toggleLabel,
           'aria-expanded': menuOpen,
           'aria-controls': `${base}-panel`,
           onClick: () => setMenuOpen(!menuOpen),
@@ -445,7 +486,7 @@ export function useNavbar(input: NavbarConfig): NavbarComponent {
       if (entry === 'tools') {
         // Tools with no placement belong to the end; a zone draws its own.
         const mine = tools.filter((tool) => (tool.placement ?? 'end') === zone && inBar(tool));
-        return mine.length ? <React.Fragment key={key}>{slot('tools', mine.map(toolNode), 'div', { role: 'group' })}</React.Fragment> : null;
+        return mine.length ? <React.Fragment key={key}>{slot('tools', mine.map((entry, index) => toolNode(entry, index)), 'div', { role: 'group' })}</React.Fragment> : null;
       }
       if (entry.startsWith('tool:')) {
         const tool = tools.find((t) => (t.id ?? t.label) === entry.slice(5));
@@ -461,6 +502,29 @@ export function useNavbar(input: NavbarConfig): NavbarComponent {
       return slot('zone', parts, 'div', { 'data-zone': name, 'data-grow': dataAttr(layout[name].includes('links') && !collapsed), 'data-empty': dataAttr(!parts.length) });
     };
 
+    const activatePanelTool = (tool: NavbarTool, event: React.MouseEvent) => {
+      tool.onClick?.(event);
+      if (tool.href !== undefined) followLink(event, tool.href, config.onNavigate ? (href) => config.onNavigate!(href, event) : ctx.navigate, tool.target);
+      setMenuOpen(false);
+    };
+    const panelIcon = (tool: NavbarTool) => tool.icon != null ? slot('icon', tool.icon, 'span', { 'aria-hidden': true }) : null;
+    const panelTag = (tool: NavbarTool) => tool.href !== undefined ? 'a' : 'button';
+    const renderPanel = () => menuOpen ? (
+        <>
+          {panelRows(items, 0)}
+          {panelTools.map((tool, i) => (
+            <React.Fragment key={tool.id ?? i}>
+              {tool.content ?? slot('panelLink', <>{panelIcon(tool)}<span>{tool.label}</span></>, panelTag(tool), {
+                    ...(tool.href !== undefined ? { href: tool.href, target: tool.target } : { type: 'button' }),
+                    [ITEM]: tool,
+                    'data-depth': 0,
+                    onClick: (event: React.MouseEvent) => activatePanelTool(tool, event),
+                  })}
+            </React.Fragment>
+          ))}
+          {actions}
+        </>
+      ) : null;
     const content = (
       <>
         {slot(
@@ -476,28 +540,7 @@ export function useNavbar(input: NavbarConfig): NavbarComponent {
         {collapsed
           ? slot(
               'panel',
-              menuOpen ? (
-                <>
-                  {panelRows(items, 0)}
-                  {panelTools.map((tool, i) => (
-                    <React.Fragment key={tool.id ?? i}>
-                      {tool.content != null
-                        ? tool.content
-                        : slot('panelLink', <>{tool.icon != null ? slot('icon', tool.icon, 'span', { 'aria-hidden': true }) : null}<span>{tool.label}</span></>, tool.href !== undefined ? 'a' : 'button', {
-                            ...(tool.href !== undefined ? { href: tool.href, target: tool.target } : { type: 'button' }),
-                            [ITEM]: tool,
-                            'data-depth': 0,
-                            onClick: (event: React.MouseEvent) => {
-                              tool.onClick?.(event);
-                              if (tool.href !== undefined) followLink(event, tool.href, config.onNavigate ? (href) => config.onNavigate!(href, event) : ctx.navigate, tool.target);
-                              setMenuOpen(false);
-                            },
-                          })}
-                    </React.Fragment>
-                  ))}
-                  {actions}
-                </>
-              ) : null,
+              renderPanel(),
               'div',
               { ref: panel, id: `${base}-panel`, hidden: !menuOpen },
             )

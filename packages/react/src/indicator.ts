@@ -14,14 +14,14 @@ export function useSlidingIndicator(box: React.RefObject<HTMLElement | null>, on
     const place = () => {
       const target = el.querySelectorAll<HTMLElement>(selector)[index];
       if (!target) {
-        el.removeAttribute('data-placed');
+        delete el.dataset.placed;
         return;
       }
       el.style.setProperty(prefix + 'x', `${target.offsetLeft}px`);
       el.style.setProperty(prefix + 'y', `${target.offsetTop}px`);
       el.style.setProperty(prefix + 'w', `${target.offsetWidth}px`);
       el.style.setProperty(prefix + 'h', `${target.offsetHeight}px`);
-      el.setAttribute('data-placed', '');
+      el.dataset.placed = '';
     };
     place();
     // The box, and every candidate: a label that changes width (a count, a late font) moves the others.

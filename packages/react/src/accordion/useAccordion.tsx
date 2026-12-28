@@ -131,7 +131,7 @@ export function useAccordion(input: AnyAccordionConfig): AccordionApi {
   const everOpened = React.useRef(new Set<string>());
   value.forEach((id) => everOpened.current.add(id));
 
-  const isOpen = React.useCallback((id: string) => value.indexOf(id) !== -1, [value]);
+  const isOpen = React.useCallback((id: string) => value.includes(id), [value]);
 
   const rules = { mode, collapsible, disabled: allDisabled };
 
@@ -285,12 +285,14 @@ export function useAccordion(input: AnyAccordionConfig): AccordionApi {
   const buildParts = () => {
     const pick = (props: AccordionPartProps): AccordionItemState | undefined => {
       const rows = viewRef.current.api.items;
-      const found =
-        props.index != null
-          ? rows[props.index]
-          : props.id != null
-            ? rows.find((row) => row.id === props.id)
-            : rows[0];
+      let found;
+      if (props.index != null) {
+        found = rows[props.index];
+      } else if (props.id != null) {
+        found = rows.find((row) => row.id === props.id);
+      } else {
+        found = rows[0];
+      }
       warnOnce(
         __DEV__ && !found,
         `Accordion: no row matches ${JSON.stringify(props.id ?? props.index)}. ` +
@@ -353,10 +355,10 @@ function trackPanel(map: Map<string, PanelDom>, item: AccordionItemState, node: 
   if (!node) return;
   const prev = map.get(item.id);
   map.set(item.id, { node, open: item.open, timer: prev?.timer });
-  if (!prev || prev.node !== node || prev.open === item.open || !animate) return;
+  if (prev?.node !== node || prev.open === item.open || !animate) return;
   if (prev.timer) clearTimeout(prev.timer);
-  node.setAttribute('data-transition', item.open ? 'opening' : 'closing');
-  const done = () => node.removeAttribute('data-transition');
+  node.dataset.transition = item.open ? 'opening' : 'closing';
+  const done = () => delete node.dataset.transition;
   map.get(item.id)!.timer = setTimeout(done, transitionMs(node));
 }
 
@@ -389,7 +391,7 @@ function untilFound(node: HTMLElement | null, hide: boolean, animate: boolean, o
 function transitionMs(node: Element): number {
   if (typeof getComputedStyle === 'undefined') return 0;
   const style = getComputedStyle(node);
-  const parse = (list: string) => list.split(',').map((s) => (s.trim().endsWith('ms') ? parseFloat(s) : parseFloat(s) * 1000) || 0);
+  const parse = (list: string) => list.split(',').map((s) => (s.trim().endsWith('ms') ? Number.parseFloat(s) : Number.parseFloat(s) * 1000) || 0);
   const durations = parse(style.transitionDuration || '0s');
   const delays = parse(style.transitionDelay || '0s');
   return Math.max(0, ...durations.map((d, i) => d + (delays[i] ?? 0)));

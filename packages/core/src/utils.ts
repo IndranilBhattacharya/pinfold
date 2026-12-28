@@ -3,8 +3,7 @@ import type { PropsBag, Ref } from './types';
 /** Join truthy class names. Deliberately tiny — no `clsx` dependency. */
 export function cn(...parts: Array<string | false | null | undefined>): string {
   let out = '';
-  for (let i = 0; i < parts.length; i++) {
-    const p = parts[i];
+  for (const p of parts) {
     if (p) out = out ? out + ' ' + p : p;
   }
   return out;
@@ -56,7 +55,7 @@ export function composeRefs<T>(...refs: Array<Ref<T> | undefined>) {
 }
 
 const isHandler = (key: string) =>
-  key.length > 2 && key.charCodeAt(0) === 111 /* o */ && key.charCodeAt(1) === 110 /* n */;
+  key.length > 2 && key.startsWith('on');
 
 /**
  * Merge a user props bag over ours: event handlers chain (ours first, then
@@ -75,7 +74,7 @@ export function mergeProps(base: PropsBag, overrides?: PropsBag): PropsBag {
       out[key] = (...args: any[]) => {
         ours(...args);
         const ev = args[0];
-        if (ev && ev.defaultPrevented) return;
+        if (ev?.defaultPrevented) return;
         theirs(...args);
       };
     } else if (key === 'className') {

@@ -11,7 +11,7 @@ const collator = typeof Intl !== 'undefined' ? new Intl.Collator(undefined, { nu
 /** Compare two cell values: numbers and dates by value, text by the reader's language (with numbers inside text in order: "Item 2" before "Item 10"). Empty values last. */
 export function compareValues(a: unknown, b: unknown): number {
   const empty = (v: unknown) => v === null || v === undefined || v === '';
-  if (empty(a) || empty(b)) return empty(a) && empty(b) ? 0 : empty(a) ? 1 : -1;
+  if (empty(a) || empty(b)) return Number(empty(a)) - Number(empty(b));
   if (typeof a === 'number' && typeof b === 'number') return a - b;
   if (a instanceof Date && b instanceof Date) return a.getTime() - b.getTime();
   if (typeof a === 'boolean' && typeof b === 'boolean') return Number(a) - Number(b);
@@ -30,14 +30,20 @@ export function sortRows<T>(rows: readonly T[], sort: TableSort | null | undefin
 
 /** A header press: ascending, then descending, then unsorted (the original order). */
 export function nextSort(current: TableSort | null | undefined, key: string): TableSort | null {
-  if (!current || current.key !== key) return { key, direction: 'ascending' };
+  if (current?.key !== key) return { key, direction: 'ascending' };
   return current.direction === 'ascending' ? { key, direction: 'descending' } : null;
 }
 
 /** The header box's state from what is selected on the page: all, some or none. */
 export function selectionState(selected: readonly string[], keys: readonly string[]): 'all' | 'some' | 'none' {
   const on = keys.filter((k) => selected.includes(k)).length;
-  return on === 0 ? 'none' : on === keys.length ? 'all' : 'some';
+  if (on === 0) {
+    return 'none';
+  }
+  if (on === keys.length) {
+    return 'all';
+  }
+  return 'some';
 }
 
 /** "Invoice id" from "invoiceId" or "invoice_id": a header from a key. */

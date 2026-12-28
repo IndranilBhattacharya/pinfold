@@ -167,13 +167,18 @@ export function useAppShell(input: AppShellConfig = {}): AppShellComponent {
   }, [drawer, sidebarOpen]);
   useOverlayLayer(sidebarOpen, (node) => !!sidebar.current?.contains(node) || !!trigger.current?.contains(node), close, () => setOpen(false));
 
-  const triggerLabel = drawer
-    ? sidebarOpen
-      ? config.labels?.closeSidebar ?? 'Close navigation'
-      : config.labels?.openSidebar ?? 'Open navigation'
-    : collapsed
-      ? config.labels?.expandSidebar ?? 'Expand sidebar'
-      : config.labels?.collapseSidebar ?? 'Collapse sidebar';
+  let triggerLabel;
+  if (drawer) {
+    if (sidebarOpen) {
+      triggerLabel = config.labels?.closeSidebar ?? 'Close navigation';
+    } else {
+      triggerLabel = config.labels?.openSidebar ?? 'Open navigation';
+    }
+  } else if (collapsed) {
+    triggerLabel = config.labels?.expandSidebar ?? 'Expand sidebar';
+  } else {
+    triggerLabel = config.labels?.collapseSidebar ?? 'Collapse sidebar';
+  }
   const triggerExpanded = drawer ? sidebarOpen : !collapsed;
   const canTrigger = drawer || Boolean(config.sidebarCollapsible);
   const showBuiltinTrigger = canTrigger && config.sidebarTrigger !== false;

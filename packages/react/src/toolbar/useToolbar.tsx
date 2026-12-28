@@ -54,7 +54,7 @@ export function useToolbar(input: ToolbarConfig): ToolbarComponent {
   // Stops: buttons, and custom items that take the roving props. The tab stop is the one last
   // focused, else the first.
   const stops = items.map((item, i) => (isSeparator(item) || (isCustom(item) && typeof item.content !== 'function') ? -1 : i)).filter((i) => i >= 0);
-  const stop = stops.indexOf(active) !== -1 ? active : (stops[0] ?? -1);
+  const stop = stops.includes(active) ? active : (stops[0] ?? -1);
   const buttons = () => Array.from(root.current?.querySelectorAll<HTMLElement>('[data-toolbar-item]') ?? []).filter((el) => el.closest('[role="toolbar"]') === root.current);
 
   // Scroll overflow: fading edges where buttons are hidden, written straight onto the root.

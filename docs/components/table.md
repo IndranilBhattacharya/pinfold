@@ -209,6 +209,14 @@ Virtualization limits rendered rows. For million-row searches and sorts, pass a 
 
 ## Integration notes
 
-For server pages, supply the current rows, total, page and onPageChange. For a large in-memory dataset, a Web Worker can implement dataSource.getRows and return just the requested block and filtered rowCount. Ignore stale replies using the request signal. The live Table guide includes both worker files. Pointer cancellation discards a row drag.
+For server pages, supply the current rows, total, page and onPageChange. For a large in-memory dataset, a Web Worker can implement dataSource.getRows and return just the requested block and filtered rowCount. Ignore stale replies using the request signal. The [Table guide](https://pinfold.indranildev.in/docs/table#scale) includes both worker files.
+
+### Local data in a dedicated worker
+
+Install @pinfold/core alongside @pinfold/react. Construct or fetch the records inside a module worker. Pass immutable, structured-cloneable rows to createTableWorkerHandler with the column keys, data types and optional search and comparison rules. Column functions stay in the worker. The third argument selects the filter logic, defaulting to AND. Only requested blocks cross the thread boundary. The worker reuses the last sorted index. Use JSON-compatible filter values.
+
+In a client effect, give createTableWorkerSource<Row> a dedicated Worker and the initial record count. Pass the returned object as dataSource. Call its dispose method during cleanup. Replace the source when the dataset changes. Cancellation rejects the pending read and discards later replies. A running synchronous sort finishes before the next message unless the worker is terminated. Worker startup and record storage consume memory, so keep small lists in rows.
+
+Pointer cancellation discards a row drag.
 
 [Live Formik, React Hook Form and TanStack Query examples](https://pinfold.indranildev.in/docs/integrations).

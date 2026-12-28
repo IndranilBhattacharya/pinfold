@@ -215,7 +215,8 @@ function checkType(prop: PropMeta, v: unknown): string | null {
 
 function checkString(prop: PropMeta, v: unknown): string | null {
   if (prop.orString && v === null) return null;
-  return typeof v === 'string' ? null : `must be a string${prop.orString ? ' or null' : ''}, got ${describe(v)}.`;
+  if (typeof v === 'string') return null;
+  return `must be a string${prop.orString ? ' or null' : ''}, got ${describe(v)}.`;
 }
 
 function checkNumber(prop: PropMeta, v: unknown): string | null {
@@ -241,7 +242,8 @@ function checkLength(v: unknown): string | null {
 function checkStrings(prop: PropMeta, v: unknown): string | null {
   // `orString`: one value or none (`null`) as well, e.g. a select's value with and without `multiple`.
   if (prop.orString && (typeof v === 'string' || v === null)) return null;
-  return Array.isArray(v) && v.every((x) => typeof x === 'string') ? null : `must be an array of strings${prop.orString ? ', a string or null' : ''}.`;
+  if (Array.isArray(v) && v.every((x) => typeof x === 'string')) return null;
+  return `must be an array of strings${prop.orString ? ', a string or null' : ''}.`;
 }
 
 function checkArray(v: unknown): string | null {
@@ -258,7 +260,7 @@ function checkObject(prop: PropMeta, v: unknown): string | null {
 
 function checkEnum(prop: PropMeta, v: unknown): string | null {
   const list = (prop.values ?? []).map((x) => JSON.stringify(x)).join(' | ');
-  if (prop.values!.indexOf(v as string) !== -1) return null;
+  if (prop.values!.includes(v as string)) return null;
   if (prop.orBoolean && typeof v === 'boolean') return null;
   if (prop.orNode && typeof v !== 'string') return null;
   // A length is a number or a string with a digit or a function (`var()`, `calc()`); a bare word is a typo.
@@ -293,7 +295,7 @@ function closest(key: string, keys: string[]): string | undefined {
 }
 
 function sameLetters(a: string, b: string): boolean {
-  return a.length === b.length && [...a].sort().join('') === [...b].sort().join('');
+  return a.length === b.length && [...a].sort((left, right) => Number(left > right) - Number(left < right)).join('') === [...b].sort((left, right) => Number(left > right) - Number(left < right)).join('');
 }
 
 function distance(a: string, b: string): number {
@@ -366,18 +368,28 @@ export function toJsonSchema(meta: ComponentMeta): Record<string, unknown> {
 
 /** Human- and model-readable reference for one component: usage, every option, keyboard, ARIA. */
 export function metaToMarkdown(meta: ComponentMeta): string {
-  const cell = (s: unknown) => String(s ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
-  const type = (p: PropMeta) =>
-    p.type === 'enum' ? p.values!.map((v) => JSON.stringify(v)).join(' \\| ') + (p.orNode ? ' \\| node' : '') + (p.orLength ? ' \\| length' : '') : p.type;
+  const cell = (s: unknown) => String(s ?? '').replace(/\|/g, String.raw`\|`).replace(/\n/g, ' ');
+  const type = (p: PropMeta) => {
+    if (p.type !== 'enum') return p.type;
+    return p.values!.map((v) => JSON.stringify(v)).join(String.raw` \| `) + (p.orNode ? String.raw` \| node` : '') + (p.orLength ? String.raw` \| length` : '');
+  };
   const table = (props: Record<string, PropMeta>) =>
     [
       '| Option | Type | Default | Description |',
       '|---|---|---|---|',
       ...Object.entries(props).map(
-        ([k, p]) =>
-          `| \`${k}\`${p.required ? ' (required)' : ''}${p.status === 'deprecated' ? ' (deprecated)' : ''} | ${type(p)} | ${
-            p.default === undefined ? (p.auto ? `auto: ${p.auto}` : '') : `\`${JSON.stringify(p.default)}\``
-          } | ${cell(p.description)} |`,
+        ([k, p]) => {
+          const defaultText = () => {
+            if (p.default === undefined) {
+              if (p.auto) return `auto: ${p.auto}`;
+              return '';
+            }
+            return `\`${JSON.stringify(p.default)}\``;
+          };
+          return `| \`${k}\`${p.required ? ' (required)' : ''}${p.status === 'deprecated' ? ' (deprecated)' : ''} | ${type(p)} | ${
+            defaultText()
+          } | ${cell(p.description)} |`;
+        },
       ),
     ].join('\n');
   const rows = meta.props.items?.items;

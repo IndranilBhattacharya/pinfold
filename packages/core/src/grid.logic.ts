@@ -36,7 +36,7 @@ export function toTime(v: unknown): number {
   if (v instanceof Date) return v.getTime();
   if (typeof v === 'number') return v;
   if (typeof v === 'string' && ISO_DAY.test(v)) return Date.parse(v.length === 10 ? v + 'T00:00:00Z' : v);
-  return NaN;
+  return Number.NaN;
 }
 
 /** A number value: numbers, numeric strings ("1,200.5" too). NaN when none. */
@@ -47,7 +47,7 @@ export function toNumber(v: unknown): number {
     const n = Number(v.replace(/[,\s_]/g, ''));
     return n;
   }
-  return NaN;
+  return Number.NaN;
 }
 
 const empty = (v: unknown) => v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0);
@@ -133,52 +133,62 @@ export function filterMatcher(f: GridFilter, type: GridColumnType): (value: unkn
   const op = f.op ?? (many ? 'in' : defaultOp);
   if (op === 'empty') return empty;
   if (op === 'notEmpty') return (v) => !empty(v);
-  if (type === 'number' || type === 'date') {
-    const conv = type === 'number' ? toNumber : toTime;
-    // A date compares by day when the filter value is a day ("2026-11-09").
-    const isDay = (x: unknown) => typeof x === 'string' && x.length === 10;
-    const day = type === 'date' && (Array.isArray(f.value) ? f.value.some(isDay) : isDay(f.value));
-    const norm = (v: unknown) => {
-      const n = conv(v);
-      return day && !Number.isNaN(n) ? Math.floor(n / 86400000) * 86400000 : n;
-    };
-    if (op === 'between') {
-      const [a, b] = (Array.isArray(f.value) ? f.value : []) as unknown[];
-      const lo = empty(a) ? -Infinity : conv(a);
-      const hi = empty(b) ? Infinity : conv(b);
-      return (v) => {
-        const n = norm(v);
-        return n >= lo && n <= hi;
-      };
-    }
-    if (op === 'in' || op === 'notIn') {
-      const list = Array.isArray(f.value) ? f.value : [f.value];
-      const set = new Set(list.filter((x) => !empty(x)).map(conv));
-      // A blank in the list stands for rows with no value ("(Blanks)" in a value list).
-      const blank = list.some(empty);
-      const has = (v: unknown) => (empty(v) ? blank : set.has(norm(v)));
-      return op === 'in' ? has : (v) => !has(v);
-    }
-    const target = conv(f.value);
-    switch (op) {
-      case 'notEquals':
-        return (v) => norm(v) !== target;
-      case 'gt':
-        return (v) => norm(v) > target;
-      case 'gte':
-        return (v) => norm(v) >= target;
-      case 'lt':
-        return (v) => norm(v) < target;
-      case 'lte':
-        return (v) => norm(v) <= target;
-      default:
-        return (v) => norm(v) === target;
-    }
-  }
+  if (type === 'number' || type === 'date') return orderedMatcher(f, type, op);
   if (type === 'boolean') {
     const want = f.value === true || f.value === 'true';
     return op === 'notEquals' ? (v) => !!v !== want : (v) => !!v === want;
   }
+  return textMatcher(f, op);
+}
+
+function orderedMatcher(f: GridFilter, type: GridColumnType, op: GridFilterOp): (value: unknown) => boolean {
+  const conv = type === 'number' ? toNumber : toTime;
+  // A date compares by day when the filter value is a day ("2026-11-09").
+  const isDay = (x: unknown) => typeof x === 'string' && x.length === 10;
+  const hasDay = (value: unknown) => Array.isArray(value) ? value.some(isDay) : isDay(value);
+  const day = type === 'date' && hasDay(f.value);
+  const norm = (v: unknown) => {
+    const n = conv(v);
+    return day && !Number.isNaN(n) ? Math.floor(n / 86400000) * 86400000 : n;
+  };
+  if (op === 'between') {
+    const [a, b] = (Array.isArray(f.value) ? f.value : []) as unknown[];
+    const lo = empty(a) ? -Infinity : conv(a);
+    const hi = empty(b) ? Infinity : conv(b);
+    return (v) => {
+      const n = norm(v);
+      return n >= lo && n <= hi;
+    };
+  }
+  if (op === 'in' || op === 'notIn') {
+    const list = Array.isArray(f.value) ? f.value : [f.value];
+    const set = new Set(list.filter((x) => !empty(x)).map(conv));
+    // A blank in the list stands for rows with no value ("(Blanks)" in a value list).
+    const blank = list.some(empty);
+    const has = (v: unknown) => (empty(v) ? blank : set.has(norm(v)));
+    return op === 'in' ? has : (v) => !has(v);
+  }
+  return compareTarget(op, norm, conv(f.value));
+}
+
+function compareTarget(op: GridFilterOp, norm: (value: unknown) => number, target: number): (value: unknown) => boolean {
+  switch (op) {
+    case 'notEquals':
+      return (v) => norm(v) !== target;
+    case 'gt':
+      return (v) => norm(v) > target;
+    case 'gte':
+      return (v) => norm(v) >= target;
+    case 'lt':
+      return (v) => norm(v) < target;
+    case 'lte':
+      return (v) => norm(v) <= target;
+    default:
+      return (v) => norm(v) === target;
+  }
+}
+
+function textMatcher(f: GridFilter, op: GridFilterOp): (value: unknown) => boolean {
   if (op === 'in' || op === 'notIn') {
     const set = new Set((Array.isArray(f.value) ? f.value : [f.value]).map((x) => foldText(toText(x))));
     const includes = (value: unknown) => set.has(foldText(toText(value)));
@@ -219,7 +229,7 @@ export interface GridColumnRule<T = unknown> {
   searchable?: boolean;
 }
 
-const valueOf = <T,>(col: GridColumnRule<T> | undefined, key: string) => (col?.value ? col.value : (row: T) => getPath(row, key));
+const valueOf = <T,>(col: GridColumnRule<T> | undefined, key: string) => (col?.value ?? ((row: T) => getPath(row, key)));
 
 /**
  * The positions of the rows that pass: every filter (or any, with `logic: 'or'`) and the quick search
@@ -247,34 +257,29 @@ export function filterRowIndices<T>(
     .filter(Boolean);
   const searched = options.columns.filter((c) => c.searchable !== false).map((c) => valueOf(c, c.key));
   const or = options.logic === 'or';
+  const passesFilters = (row: T) => {
+    for (const test of tests) {
+      if (test(row) === or) return or;
+    }
+    return !or;
+  };
+  const word = words.length === 1 && !words[0].includes('\u0000') ? words[0] : undefined;
+  const matchesSearch = (row: T) => {
+    if (word !== undefined) {
+      for (const read of searched) {
+        if (foldText(toText(read(row))).includes(word)) return true;
+      }
+      return false;
+    }
+    let text = '';
+    for (const read of searched) text += foldText(toText(read(row))) + '\u0000';
+    return words.every((w) => text.includes(w));
+  };
   const out: number[] = [];
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
-    if (tests.length) {
-      let pass = !or;
-      for (const t of tests) {
-        if (t(row) === or) {
-          pass = or;
-          break;
-        }
-      }
-      if (!pass) continue;
-    }
-    if (words.length === 1 && !words[0].includes('\u0000')) {
-      const word = words[0];
-      let found = false;
-      for (const read of searched) {
-        if (foldText(toText(read(row))).includes(word)) {
-          found = true;
-          break;
-        }
-      }
-      if (!found) continue;
-    } else if (words.length) {
-      let text = '';
-      for (const read of searched) text += foldText(toText(read(row))) + '\u0000';
-      if (!words.every((w) => text.includes(w))) continue;
-    }
+    if (tests.length && !passesFilters(row)) continue;
+    if (words.length && !matchesSearch(row)) continue;
     out.push(i);
   }
   return out;
@@ -295,14 +300,14 @@ function numericReader(type: GridColumnType) {
 }
 
 function booleanKey(value: unknown) {
-  return empty(value) ? NaN : Number(Boolean(value));
+  return empty(value) ? Number.NaN : Number(Boolean(value));
 }
 
 /** One sort key as numbers, one per row position: empties become NaN (always last). */
 function sortKeys<T>(rows: readonly T[], indices: readonly number[], col: GridColumnRule<T> | undefined, key: string): Float64Array {
   const read = valueOf(col, key);
   const type = col?.type ?? 'text';
-  const keys = new Float64Array(rows.length).fill(NaN);
+  const keys = new Float64Array(rows.length).fill(Number.NaN);
   if (type === 'number' || type === 'date' || type === 'boolean') {
     const conv = numericReader(type) ?? booleanKey;
     for (const i of indices) keys[i] = conv(read(rows[i]));
@@ -324,7 +329,7 @@ function sortKeys<T>(rows: readonly T[], indices: readonly number[], col: GridCo
     if (n > 0 && compareText(order[n - 1], order[n]) !== 0) rank++;
     texts.set(order[n], rank);
   }
-  for (const i of indices) keys[i] = raw[i] === null ? NaN : texts.get(raw[i]!)!;
+  for (const i of indices) keys[i] = raw[i] === null ? Number.NaN : texts.get(raw[i]!)!;
   return keys;
 }
 
@@ -396,16 +401,16 @@ export function aggregate<T>(rows: readonly T[], indices: readonly number[], rea
   let max = -Infinity;
   for (const i of indices) {
     const v = conv(read(rows[i]));
-    if (v !== v) continue;
+    if (Number.isNaN(v)) continue;
     sum += v;
     n++;
     if (v < min) min = v;
     if (v > max) max = v;
   }
   if (fn === 'sum') return sum;
-  if (fn === 'avg') return n ? sum / n : NaN;
-  if (fn === 'min') return n ? min : NaN;
-  return n ? max : NaN;
+  if (fn === 'avg') return n ? sum / n : Number.NaN;
+  if (fn === 'min') return n ? min : Number.NaN;
+  return n ? max : Number.NaN;
 }
 
 export interface GridGroup {
@@ -566,9 +571,9 @@ export const GRID_MAX_SCROLL = 10_000_000;
  * rows cost nothing until rows differ.
  */
 export class RowSizes {
-  private keys: number[] = [];
-  private extra: number[] = [];
-  private prefix: number[] = [];
+  private readonly keys: number[] = [];
+  private readonly extra: number[] = [];
+  private readonly prefix: number[] = [];
   constructor(
     public count: number,
     public height: number,

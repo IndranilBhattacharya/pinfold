@@ -8,12 +8,12 @@ import { filled, hiddenStyle, labelContent, renderFieldMessages, useField, valid
 import type { NumberFieldApi, NumberFieldComponent, NumberFieldConfig, NumberFieldRootProps, NumberFieldSlot, NumberFieldState } from './types';
 
 const MINUS = (
-  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" focusable="false">
+  <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" focusable="false">
     <path d="M3.5 8h9" />
   </svg>
 );
 const PLUS = (
-  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" focusable="false">
+  <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" focusable="false">
     <path d="M3.5 8h9M8 3.5v9" />
   </svg>
 );
@@ -203,7 +203,7 @@ export function useNumberField(input: NumberFieldConfig): NumberFieldComponent {
         config.onChange?.(next, event);
       },
       onInvalid: field.onInvalid,
-      ...(controlled ? { value: value === null ? '' : value } : { defaultValue: config.defaultValue }),
+      ...(controlled ? { value: value ?? '' } : { defaultValue: config.defaultValue }),
     });
     const start = content_(config.startContent);
     const end = content_(config.endContent);
@@ -234,6 +234,6 @@ export function useNumberField(input: NumberFieldConfig): NumberFieldComponent {
     return renderSlot(config, 'root', root, state, content, (p, c) => <div {...p}>{c}</div>) as React.ReactElement;
   };
 
-  const api: NumberFieldApi = { value, step: (d) => void bump(d), ...field.api, focus: () => node.current?.focus(), getRootProps, render };
+  const api: NumberFieldApi = { value, step: (d) => { bump(d); }, ...field.api, focus: () => node.current?.focus(), getRootProps, render };
   return usePinfoldComponent<NumberFieldApi, NumberFieldRootProps>('NumberField', api, (props) => render(props));
 }

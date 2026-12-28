@@ -45,7 +45,18 @@ const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(v,
  */
 export function computePosition({ anchor, floating, viewport, placement = 'bottom', offset = 8, padding = 8, rtl = false }: OverlayPositionInput): OverlayPosition {
   const [logical, align = 'center'] = placement.split('-');
-  let side = (logical === 'start' ? (rtl ? 'right' : 'left') : logical === 'end' ? (rtl ? 'left' : 'right') : logical) as OverlaySide;
+  const physicalSide = () => {
+    if (logical === 'start') {
+      if (rtl) return 'right';
+      return 'left';
+    }
+    if (logical === 'end') {
+      if (rtl) return 'left';
+      return 'right';
+    }
+    return logical;
+  };
+  let side = (physicalSide()) as OverlaySide;
   const vertical = side === 'top' || side === 'bottom';
   const room: Record<OverlaySide, number> = {
     top: anchor.y,
@@ -61,12 +72,29 @@ export function computePosition({ anchor, floating, viewport, placement = 'botto
   if (vertical) {
     y = side === 'top' ? anchor.y - floating.height - offset : anchor.y + anchor.height + offset;
     // Along a horizontal edge `start` follows the reading direction.
-    const toStart = align === 'start' ? !rtl : align === 'end' ? rtl : null;
-    x = toStart === null ? anchor.x + (anchor.width - floating.width) / 2 : toStart ? anchor.x : anchor.x + anchor.width - floating.width;
+    let toStart;
+    if (align === 'start') {
+      toStart = !rtl;
+    } else if (align === 'end') {
+      toStart = rtl;
+    } else {
+      toStart = null;
+    }
+    const horizontalPosition = () => {
+      if (toStart === null) return anchor.x + (anchor.width - floating.width) / 2;
+      if (toStart) return anchor.x;
+      return anchor.x + anchor.width - floating.width;
+    };
+    x = horizontalPosition();
     x = clamp(x, padding, viewport.width - floating.width - padding);
   } else {
     x = side === 'left' ? anchor.x - floating.width - offset : anchor.x + anchor.width + offset;
-    y = align === 'top' ? anchor.y : align === 'bottom' ? anchor.y + anchor.height - floating.height : anchor.y + (anchor.height - floating.height) / 2;
+    const verticalPosition = () => {
+      if (align === 'top') return anchor.y;
+      if (align === 'bottom') return anchor.y + anchor.height - floating.height;
+      return anchor.y + (anchor.height - floating.height) / 2;
+    };
+    y = verticalPosition();
     y = clamp(y, padding, viewport.height - floating.height - padding);
   }
   const arrow = vertical ? anchor.x + anchor.width / 2 - x : anchor.y + anchor.height / 2 - y;

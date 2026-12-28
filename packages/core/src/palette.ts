@@ -229,9 +229,9 @@ function hexToRgb(hex: string): [number, number, number] {
   const h = hex.replace('#', '');
   const full = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
   return [
-    parseInt(full.slice(0, 2), 16),
-    parseInt(full.slice(2, 4), 16),
-    parseInt(full.slice(4, 6), 16),
+    Number.parseInt(full.slice(0, 2), 16),
+    Number.parseInt(full.slice(2, 4), 16),
+    Number.parseInt(full.slice(4, 6), 16),
   ];
 }
 
@@ -341,8 +341,10 @@ export function createTheme(config: PaletteConfig): Theme {
   // The report reads the final values (your colour placed, solid fills moved for their text).
   for (const name of Object.keys(roles) as PaletteRole[])
     for (const step of [300, 400, 500, 600] as const) {
-      contrast.push(check(name, step, vars[`--pinfold-${name}-${step}`], LIGHT_SURFACE, 'light-surface'));
-      contrast.push(check(name, step, vars[`--pinfold-${name}-${step}`], DARK_SURFACE, 'dark-surface'));
+      contrast.push(
+        check(name, step, vars[`--pinfold-${name}-${step}`], LIGHT_SURFACE, 'light-surface'),
+        check(name, step, vars[`--pinfold-${name}-${step}`], DARK_SURFACE, 'dark-surface'),
+      );
     }
 
   if (config.radius) {
@@ -421,5 +423,5 @@ export function toDTCG(theme: Theme): Record<string, unknown> {
   };
 }
 
-const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const round = (v: number, p: number) => Math.round(v * 10 ** p) / 10 ** p;

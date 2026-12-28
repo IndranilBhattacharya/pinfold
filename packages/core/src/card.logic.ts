@@ -68,7 +68,7 @@ export function inactiveCardOptions(config: CardAppearanceInput): Record<string,
     out.mediaRatio = 'only used with media (`image` or `media`).';
   }
   if (cardMediaPosition(config) !== 'cover' || !hasMedia) out.scrim = 'only used with `mediaPosition: "cover"`.';
-  if (!config.actions || !config.actions.length) {
+  if (!config.actions?.length) {
     out.actionsAlign = 'only used with `actions`.';
     out.onAction = 'only used with `actions`.';
   }

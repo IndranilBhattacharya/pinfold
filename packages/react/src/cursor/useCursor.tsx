@@ -140,7 +140,7 @@ export function useCursor<S extends string = string>(input: CursorConfig<S> = {}
     const native = (name: string) => {
       const own = states.current?.[name as keyof typeof states.current]?.hideNative;
       if (own ?? hides) {
-        if (!restore) restore = hideNative(scope);
+        restore ??= hideNative(scope);
       } else if (restore) {
         restore();
         restore = null;
@@ -179,7 +179,14 @@ export function useCursor<S extends string = string>(input: CursorConfig<S> = {}
       }
       // The element's own label, then the state's (text, or worked out from the element).
       const own = states.current?.[next as keyof typeof states.current]?.label;
-      const hintVal: React.ReactNode | null = elementLabel ?? (typeof own === 'function' ? (targetEl ? own({ element: targetEl }) : null) : own ?? null);
+      const resolveShape = () => {
+        if (typeof own === 'function') {
+          if (targetEl) return own({ element: targetEl });
+          return null;
+        }
+        return own ?? null;
+      };
+      const hintVal: React.ReactNode | null = elementLabel ?? (resolveShape());
       if (hintVal !== currentHint) {
         currentHint = hintVal;
         setHint(hintVal);
@@ -276,17 +283,25 @@ export function useCursor<S extends string = string>(input: CursorConfig<S> = {}
     );
     const text = hint ?? config.label;
     const hasFollower = activeVariant !== 'dot' && activeVariant !== 'arrow' && activeVariant !== 'crosshair';
+    const renderEffect = () => {
+      if (activeVariant === 'ring' || activeVariant === 'blob' || activeVariant === 'spotlight') {
+        if (activeShape != null) {
+          return slot('dot', <span className={cls('pinfold-cursor__shape')}>{activeShape}</span>, { 'data-part': 'dot' });
+        }
+        return null;
+      }
+      const defaultShape = activeVariant === 'arrow' ? ARROW : null;
+      return (
+        slot('dot', activeShape != null ? <span className={cls('pinfold-cursor__shape')}>{activeShape}</span> : defaultShape, { 'data-part': 'dot' })
+      );
+    };
     const parts = (
       <>
         {Array.from({ length: trail }, (_, i) => (
           <React.Fragment key={i}>{slot('trail', null, { 'data-part': 'trail', style: { '--pinfold-cursor-i-n': String(i + 1), '--pinfold-cursor-i-of': String(trail) } })}</React.Fragment>
         ))}
         {hasFollower ? slot('follower', null, { 'data-part': 'follower' }) : null}
-        {activeVariant === 'ring' || activeVariant === 'blob' || activeVariant === 'spotlight' ? (
-          activeShape != null ? slot('dot', <span className={cls('pinfold-cursor__shape')}>{activeShape}</span>, { 'data-part': 'dot' }) : null
-        ) : (
-          slot('dot', activeShape != null ? <span className={cls('pinfold-cursor__shape')}>{activeShape}</span> : activeVariant === 'arrow' ? ARROW : null, { 'data-part': 'dot' })
-        )}
+        {renderEffect()}
         {text != null && text !== '' ? slot('label', <span>{text}</span>, { 'data-part': 'label' }) : null}
       </>
     );

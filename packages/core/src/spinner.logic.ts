@@ -14,6 +14,6 @@ export const SPINNER_PARTS: Readonly<Record<string, number>> = { ring: 0, arc: 0
 export function inactiveSpinnerOptions(config: SpinnerAppearanceInput): Record<string, string> {
   const out: Record<string, string> = {};
   const variant = config.variant ?? 'ring';
-  if (SPINNER_STROKED.indexOf(variant) === -1) out.thickness = `\`${variant}\` has no stroke.`;
+  if (!SPINNER_STROKED.includes(variant)) out.thickness = `\`${variant}\` has no stroke.`;
   return out;
 }

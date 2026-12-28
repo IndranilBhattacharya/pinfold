@@ -32,7 +32,18 @@ function pattern(locale?: string, granularity = 'day', time = false): string {
   if (granularity === 'year') return 'yyyy';
   const parts = new Intl.DateTimeFormat(locale, granularity === 'month' ? { year: 'numeric', month: '2-digit' } : { year: 'numeric', month: '2-digit', day: '2-digit' })
     .formatToParts(new Date(Date.UTC(2026, 10, 22)))
-    .map((p) => (p.type === 'day' ? 'dd' : p.type === 'month' ? 'mm' : p.type === 'year' ? 'yyyy' : p.value))
+    .map((p) => {
+      if (p.type === 'day') {
+        return 'dd';
+      }
+      if (p.type === 'month') {
+        return 'mm';
+      }
+      if (p.type === 'year') {
+        return 'yyyy';
+      }
+      return p.value;
+    })
     .join('');
   return time ? parts + ' hh:mm' : parts;
 }
@@ -96,11 +107,26 @@ export function useDatePicker(input: DatePickerConfig): DatePickerComponent {
   const fromKeys = React.useRef(false);
   const mounted = useMounted();
   // The reader's own zone is only known in their browser: until mounted, UTC (as the server renders it).
-  const zone = isTimeZone(zoneChoice) ? zoneChoice : mounted ? localTimeZone() : 'UTC';
+  let zone;
+  if (isTimeZone(zoneChoice)) {
+    zone = zoneChoice;
+  } else if (mounted) {
+    zone = localTimeZone();
+  } else {
+    zone = 'UTC' as const;
+  }
   const valueFormat = config.valueFormat ?? 'wall';
   const zoned = withTime;
   const mapValue = (v: unknown, each: (x: string) => string): unknown =>
-    typeof v === 'string' ? each(v) : v && typeof v === 'object' ? { start: each((v as CalendarRange).start), end: each((v as CalendarRange).end) } : v;
+    {
+    if (typeof v === 'string') {
+      return each(v);
+    }
+    if (v && typeof v === 'object') {
+      return { start: each((v as CalendarRange).start), end: each((v as CalendarRange).end) };
+    }
+    return v;
+  };
   const value = zoned ? mapValue(stored, (x) => (typeof x === 'string' ? valueToWall(x, zone) : x)) : stored;
   const disabled = !!config.disabled;
   const open = isOpen && !disabled;
@@ -119,13 +145,20 @@ export function useDatePicker(input: DatePickerConfig): DatePickerComponent {
   const custom = parts && Object.keys(parts).some((k) =>
     ['weekday', 'era', 'year', 'month', 'day', 'hour', 'minute', 'second', 'fractionalSecondDigits', 'dayPeriod', 'timeZoneName'].includes(k));
   const fmt = React.useMemo(
-    () =>
-      new Intl.DateTimeFormat(locale, {
-        ...(custom || parts?.dateStyle ? {} : granularity === 'month' ? { month: 'long', year: 'numeric' } : granularity === 'year' ? { year: 'numeric' } : { dateStyle: 'medium' }),
+    () => {
+      const dateFormat = () => {
+        if (custom || parts?.dateStyle) return {};
+        if (granularity === 'month') return { month: 'long', year: 'numeric' };
+        if (granularity === 'year') return { year: 'numeric' };
+        return { dateStyle: 'medium' };
+      };
+      return new Intl.DateTimeFormat(locale, {
+        ...(dateFormat()),
         ...(withTime && !custom ? { timeStyle: 'short', ...(config.hourCycle ? { hourCycle: config.hourCycle === 12 ? 'h12' : 'h23' } : {}) } : {}),
         ...config.formatOptions,
         timeZone: 'UTC',
-      } as Intl.DateTimeFormatOptions),
+      } as Intl.DateTimeFormatOptions);
+    },
     [locale, custom, config.formatOptions, granularity, withTime, config.hourCycle],
   );
   const valid = (v: unknown) => typeof v === 'string' && !!parseIso(splitDateTime(v).date);
@@ -173,7 +206,8 @@ export function useDatePicker(input: DatePickerConfig): DatePickerComponent {
     if (text === null) return;
     const t = text.trim();
     if (!t) return commit(null);
-    const day = (d: IsoDate, start: IsoDate | null = null) => (!config.min || d >= (granularity === 'day' ? config.min : config.min.slice(0, granularity === 'month' ? 7 : 4))) && (!config.max || d <= config.max) && !config.isDateDisabled?.(d, { mode: range ? 'range' : 'single', start }) && !dateBlocked(d, config.disabledDates, granularity === 'day' ? config.disabledWeekdays : undefined);
+    const dateLength = granularity === 'month' ? 7 : 4;
+    const day = (d: IsoDate, start: IsoDate | null = null) => (!config.min || d >= (granularity === 'day' ? config.min : config.min.slice(0, dateLength))) && (!config.max || d <= config.max) && !config.isDateDisabled?.(d, { mode: range ? 'range' : 'single', start }) && !dateBlocked(d, config.disabledDates, granularity === 'day' ? config.disabledWeekdays : undefined);
     const one = (part: string): string | null => {
       if (granularity !== 'day') {
         const d = parseTypedPeriod(part, granularity, config.locale);
@@ -263,12 +297,28 @@ export function useDatePicker(input: DatePickerConfig): DatePickerComponent {
     const describedBy = [field.describedBy, typedError && !field.message ? field.errorId : undefined].filter(Boolean).join(' ') || undefined;
     const openLabel = config.labels?.open ?? (range ? 'Choose dates' : 'Choose a date');
     const canClear = !!config.clearable && !!value && !disabled;
-    const hiddenValue = !stored ? '' : range ? `${(stored as CalendarRange).start}/${(stored as CalendarRange).end}` : (stored as string);
+    let hiddenValue;
+    if (!stored) {
+      hiddenValue = '' as const;
+    } else if (range) {
+      hiddenValue = `${(stored as CalendarRange).start}/${(stored as CalendarRange).end}`;
+    } else {
+      hiddenValue = stored as string;
+    }
     const dayOf = (v: unknown) => (valid(v) ? splitDateTime(v as string).date : null);
     // A day without a time reads as midnight, as the field shows it.
     const timeOf = (v: unknown, which: 'start' | 'end') => (valid(v) ? splitDateTime(v as string).time.slice(0, 5) || config.minTime || '00:00' : draftTime[which] || '');
     const current = range ? (value as CalendarRange | null) : null;
-    const dayValue = range ? (current && dayOf(current.start) && dayOf(current.end) ? { start: dayOf(current.start), end: dayOf(current.end) } : null) : dayOf(value);
+    let dayValue;
+    if (range) {
+      if (current && dayOf(current.start) && dayOf(current.end)) {
+        dayValue = { start: dayOf(current.start), end: dayOf(current.end) };
+      } else {
+        dayValue = null;
+      }
+    } else {
+      dayValue = dayOf(value);
+    }
     const withClock = (d: string, t: string) => (withTime ? `${d}T${t || config.minTime || '00:00'}` : d);
     const done = () => {
       setOpen(false);

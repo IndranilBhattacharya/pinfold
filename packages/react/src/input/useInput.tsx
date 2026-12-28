@@ -12,7 +12,7 @@ import { VISUALLY_HIDDEN } from '../a11y';
 import type { InputApi, InputComponent, InputConfig, InputElement, InputRootProps, InputSlot, InputState } from './types';
 
 const GRIP = (
-  <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" focusable="false">
+  <svg aria-hidden="true" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" focusable="false">
     <path d="M10.5 4.5l-6 6M10.5 8.5l-2 2" />
   </svg>
 );
@@ -99,7 +99,8 @@ export function useInput(input: InputConfig): InputComponent {
     if (config.showCount && config.maxLength !== undefined) {
       const left = config.maxLength - event.target.value.length;
       clearTimeout(speakTimer.current);
-      speakTimer.current = setTimeout(() => setSpoken(config.countLabel ? config.countLabel(left) : `${left} character${left === 1 ? '' : 's'} left`), 800);
+      const plural = left === 1 ? '' : 's';
+      speakTimer.current = setTimeout(() => setSpoken(config.countLabel ? config.countLabel(left) : `${left} character${plural} left`), 800);
     }
     field.revalidate(event.target);
     fit();

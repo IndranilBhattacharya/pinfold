@@ -13,7 +13,15 @@ import { CHEVRON_DOWN_ICON, CLOSE_ICON } from '../nav-icons';
 import { avatarNode, renderRows, rowContext, toRow, toRows, useAsyncRows, useListNav, useListWindow, useNearEnd, type ListItem, type Row, type ListItemContext } from '../select/listbox';
 import type { ComboboxApi, ComboboxComponent, ComboboxConfig, ComboboxCreateResult, ComboboxListContext, ComboboxRootProps, ComboboxSlot, ComboboxState } from './types';
 
-const asList = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : v == null || v === '' ? [] : [String(v)]);
+const asList = (v: unknown): string[] => {
+  if (Array.isArray(v)) {
+    return v.map(String);
+  }
+  if (v == null || v === '') {
+    return [];
+  }
+  return [String(v)];
+};
 const isThenable = (v: unknown): v is PromiseLike<unknown> => !!v && typeof (v as PromiseLike<unknown>).then === 'function';
 const SHARED: Record<string, string> = { label: 'pinfold-field__label', description: 'pinfold-field__description', error: 'pinfold-field__error', statusIcon: 'pinfold-field__icon', validating: 'pinfold-field__validating' };
 const ROW_ROLE = { listbox: 'option', grid: 'row', tree: 'treeitem', dialog: undefined } as const;
@@ -48,7 +56,18 @@ export function useComboboxState<V extends string = string>(input: ComboboxConfi
   // Several values have no native `required`: an empty choice is the error instead.
   const requiredMany = multiple && !!config.required;
   const validate = userValidate || requiredMany
-    ? (v: unknown) => (requiredMany && Array.isArray(v) && !v.length ? (typeof config.messages?.required === 'string' ? config.messages.required : 'Choose at least one.') : userValidate ? userValidate(v) : null)
+    ? (v: unknown) => {
+      if (requiredMany && Array.isArray(v) && !v.length) {
+        if (typeof config.messages?.required === 'string') {
+          return config.messages.required;
+        }
+        return 'Choose at least one.';
+      }
+      if (userValidate) {
+        return userValidate(v);
+      }
+      return null;
+    }
     : undefined;
   const field = useField({ ...config, validate } as never, { value: () => (multiple ? current.current : current.current[0] ?? null), control: () => text.current });
   const async = !!config.loadItems;
@@ -79,7 +98,14 @@ export function useComboboxState<V extends string = string>(input: ComboboxConfi
   const index = React.useMemo(() => multiple && value.length > 1 ? new Map(all.map((r) => [r.value, r])) : null, [all, multiple, value.length > 1]);
   const rowOf = (v: string) => (index ? index.get(v) : all.find((r) => r.value === v)) ?? known.current.get(v);
   const labelOf = (v: string) => rowOf(v)?.text ?? v;
-  const query = editing || multiple || config.inputValue !== undefined ? draft : value.length ? labelOf(value[0]) : '';
+  let query;
+  if (editing || multiple || config.inputValue !== undefined) {
+    query = draft;
+  } else if (value.length) {
+    query = labelOf(value[0]);
+  } else {
+    query = '' as const;
+  }
   useFormReset(text, () => {
     if (config.value === undefined) setRawValue(config.defaultValue ?? (multiple ? [] : null));
     if (config.inputValue === undefined) setQueryState(config.defaultInputValue ?? '');
@@ -358,16 +384,19 @@ export function useComboboxState<V extends string = string>(input: ComboboxConfi
       const r = rowOf(v);
       const item: ListItemContext = { ...itemOf(v, index), remove: (e) => remove(v, e) };
       const label = labelOf(v);
+      const renderChipIcon = () => {
+        if (r?.avatar != null) return slot('avatar', avatarNode(r.avatar), 'span', { 'aria-hidden': true });
+        if (r?.icon != null) return slot('icon', r.icon, 'span', { 'aria-hidden': true });
+        return null;
+      };
       return (
         <React.Fragment key={v}>
           {slot(
             'chip',
             <>
-              {r?.avatar != null ? slot('avatar', avatarNode(r.avatar), 'span', { 'aria-hidden': true }) : r?.icon != null ? slot('icon', r.icon, 'span', { 'aria-hidden': true }) : null}
+              {renderChipIcon()}
               <span className={cls('pinfold-select__chipLabel')}>{r?.label ?? v}</span>
-              {disabled
-                ? null
-                : outside
+              {!disabled && (outside
                   ? // Outside the field the chips are a tag group: each remove is a real button.
                     slot('chipRemove', CLOSE_ICON, 'button', {
                       type: 'button',
@@ -387,7 +416,7 @@ export function useComboboxState<V extends string = string>(input: ComboboxConfi
                         e.stopPropagation();
                         remove(v, e);
                       },
-                    })}
+                    }))}
             </>,
             'span',
             { [ITEM]: item, 'data-tone': r?.tone, title: label },
@@ -415,11 +444,16 @@ export function useComboboxState<V extends string = string>(input: ComboboxConfi
           },
         },
       );
+    const renderOverflow = () => {
+      if (value.length > limit) return toggleMore(true);
+      if (expanded && value.length > fold) return toggleMore(false);
+      return null;
+    };
     const chipList =
       multiple && placement !== 'none' ? (
         <>
-          {value.slice(0, limit).map(chip)}
-          {value.length > limit ? toggleMore(true) : expanded && value.length > fold ? toggleMore(false) : null}
+          {value.slice(0, limit).map((entry, index) => chip(entry, index))}
+          {renderOverflow()}
         </>
       ) : null;
     const chipGroup =

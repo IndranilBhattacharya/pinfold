@@ -122,6 +122,10 @@ Seven semantic roles with eleven steps each generated in OKLCH with sRGB fallbac
 
 *React 18 &amp; 19 &bull; TypeScript 4.7+ or JavaScript &bull; Next.js, Vite, React Router, Remix, Gatsby, Astro &bull; Baseline 2023 browsers.*
 
+## Large local tables
+
+From 1.6, use [Table with a dedicated worker](docs/components/table.md) to sort and filter large datasets off the main thread. The worker returns just the requested block of rows. Existing in-memory and server data sources keep their current behaviour.
+
 ## Documentation
 
 | Guide | Scope & Focus |

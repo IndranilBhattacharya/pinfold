@@ -323,7 +323,7 @@ const browser = await chromium.launch();
 const results = { axe: {}, checks: [], snapshots: [] };
 const check = (name, pass, detail = '') => {
   results.checks.push({ name, pass, detail });
-  console.log(`  ${pass ? 'pass' : 'FAIL'}  ${name}${detail ? ` (${detail})` : ''}`);
+  console.log(`  ${pass ? 'pass' : 'FAIL'}  ${name}${detail ? ' (' + detail + ')' : ''}`);
 };
 
 async function open(options = {}) {
@@ -384,7 +384,7 @@ for (const scheme of ['light', 'dark']) {
   const dangling = await page.evaluate(() =>
     [...document.querySelectorAll('[aria-controls]')]
       .filter((el) => el.getAttribute('aria-expanded') === 'true' && el.getAttribute('aria-controls').split(/\s+/).some((id) => !document.getElementById(id)))
-      .map((el) => `${el.tagName.toLowerCase()}${el.getAttribute('role') ? `[role=${el.getAttribute('role')}]` : ''} "${(el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 40)}" -> ${el.getAttribute('aria-controls')}`),
+      .map((el) => `${el.tagName.toLowerCase()}${el.getAttribute('role') ? '[role=' + el.getAttribute('role') + ']' : ''} "${(el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 40)}" -> ${el.getAttribute('aria-controls')}`),
   );
   check(`open controls name a part that exists (aria-controls), ${scheme} mode`, dangling.length === 0, dangling.join('; ') || 'all resolve');
   // Your own colours: the hardest brand colours, applied as a theme, must keep every text readable.
@@ -496,7 +496,7 @@ for (const scheme of ['light', 'dark']) {
 {
   const page = await open({ reducedMotion: 'reduce' });
   const duration = await page.locator('[aria-label="solid"] .pinfold-accordion__panel').first().evaluate((el) => getComputedStyle(el).transitionDuration);
-  const ms = Math.max(...duration.split(',').map((d) => parseFloat(d) * (d.trim().endsWith('ms') ? 1 : 1000)));
+  const ms = Math.max(...duration.split(',').map((d) => Number.parseFloat(d) * (d.trim().endsWith('ms') ? 1 : 1000)));
   check('prefers-reduced-motion collapses transitions', ms <= 1, `transition-duration ${duration}`);
   await page.screenshot({ path: join(outDir, 'reduced-motion.png') });
   results.snapshots.push('reduced-motion.png');
@@ -512,7 +512,7 @@ for (const scheme of ['light', 'dark']) {
   await page.keyboard.press('ArrowDown');
   const outline = await trigger.evaluate((el) => {
     const s = getComputedStyle(el);
-    return { style: s.outlineStyle, width: parseFloat(s.outlineWidth), color: s.outlineColor };
+    return { style: s.outlineStyle, width: Number.parseFloat(s.outlineWidth), color: s.outlineColor };
   });
   check('forced-colors: the focused trigger shows a solid outline', outline.style === 'solid' && outline.width >= 2, `${outline.style} ${outline.width}px ${outline.color}`);
   await page.screenshot({ path: join(outDir, 'forced-colors.png') });
@@ -535,13 +535,13 @@ const md = [
   '',
   '| Check | Result |',
   '|---|---|',
-  ...results.checks.map((c) => `| ${c.name}${c.detail ? ` (${c.detail})` : ''} | ${c.pass ? 'pass' : '**fail**'} |`),
+  ...results.checks.map((c) => `| ${c.name}${c.detail ? ' (' + c.detail + ')' : ''} | ${c.pass ? 'pass' : '**fail**'} |`),
   '',
   '## axe-core',
   '',
   ...Object.entries(results.axe).map(
     ([scheme, r]) =>
-      `- ${scheme}: ${r.passes} rules pass, ${r.violations.length} violations${r.violations.length ? ': ' + r.violations.map((v) => `${v.id} (${v.nodes})`).join(', ') : ''}; needs review: ${r.incomplete.join(', ') || 'none'}`,
+      `- ${scheme}: ${r.passes} rules pass, ${r.violations.length} violations${r.violations.length ? ': ' + r.violations.map((v) => v.id + ' (' + v.nodes + ')').join(', ') : ''}; needs review: ${r.incomplete.join(', ') || 'none'}`,
   ),
   '',
   '## APG checklist (from meta)',

@@ -4,13 +4,12 @@ import { useIsomorphicLayoutEffect } from '../hooks';
 import { usePinfold } from '../provider';
 import { usePinfoldComponent } from '../component';
 import { mergeConfig } from '../preset';
-import { renderSlot, slotProps } from '../slots';
+import { ITEM, renderSlot, slotProps } from '../slots';
 import { filled, hiddenStyle, labelContent, renderChoice, renderFieldMessages, useField, validationAttrs } from '../field';
-import { ITEM } from '../slots';
 import type { CheckboxApi, CheckboxComponent, CheckboxConfig, CheckboxIconState, CheckboxRootProps, CheckboxSlot, CheckboxState } from './types';
 
 const CHECK = (
-  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" focusable="false">
+  <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" focusable="false">
     <path className="pinfold-checkbox__check" d="M3.5 8.5l3 3 6-7" pathLength={1} />
     <path className="pinfold-checkbox__dash" d="M4 8h8" pathLength={1} />
   </svg>
@@ -78,7 +77,15 @@ export function useCheckbox(input: CheckboxConfig): CheckboxComponent {
   useIsomorphicLayoutEffect(sync);
 
   const state: CheckboxState = { size: config.size ?? ctx.size, tone: config.tone ?? ctx.tone, invalid: field.invalid, group, checked: group ? false : checked, values: group ? [...values] : [], status: field.status, validating: field.validating };
-  const icon = (s: CheckboxIconState) => (config.icon === undefined ? CHECK : typeof config.icon === 'function' ? config.icon(s) : config.icon);
+  const icon = (s: CheckboxIconState) => {
+    if (config.icon === undefined) {
+      return CHECK;
+    }
+    if (typeof config.icon === 'function') {
+      return config.icon(s);
+    }
+    return config.icon;
+  };
 
   const getRootProps = (props?: PropsBag): PropsBag =>
     mergeProps(

@@ -54,7 +54,14 @@ export function useStepper(input: StepperConfig): StepperComponent {
 
   const variant = config.variant ?? 'circle';
   const orientation = variant === 'bar' ? 'horizontal' : config.orientation ?? 'horizontal';
-  const labelPlacement = variant === 'bar' ? 'bottom' : orientation === 'vertical' || variant === 'text' ? 'end' : config.labelPlacement ?? 'bottom';
+  let labelPlacement;
+  if (variant === 'bar') {
+    labelPlacement = 'bottom' as const;
+  } else if (orientation === 'vertical' || variant === 'text') {
+    labelPlacement = 'end' as const;
+  } else {
+    labelPlacement = config.labelPlacement ?? 'bottom';
+  }
   const state: StepperState = { variant, orientation, labelPlacement, size: config.size ?? ctx.size, tone: config.tone ?? ctx.tone, value };
   const labels = config.labels ?? {};
   const panels = items.some((item) => item.content !== undefined);
@@ -148,14 +155,21 @@ export function useStepper(input: StepperConfig): StepperComponent {
       const own = typeof item.icon === 'function' ? item.icon(context) : item.icon;
       const forStatus = config.icons?.[status];
       const custom = own != null || forStatus != null;
-      const mark =
-        variant === 'bar'
-          ? null
-          : variant === 'text'
-            ? (own ?? forStatus ?? i + 1)
-            : variant === 'circle'
-              ? (own ?? forStatus ?? (status === 'error' ? ALERT_ICON : status === 'complete' ? CHECK_ICON : i + 1))
-              : (own ?? forStatus ?? (status === 'error' ? ALERT_ICON : null));
+      let mark;
+      if (variant === 'bar') {
+        mark = null;
+      } else if (variant === 'text') {
+        mark = own ?? forStatus ?? i + 1;
+      } else if (variant === 'circle') {
+        const stepIcon = () => {
+          if (status === 'error') return ALERT_ICON;
+          if (status === 'complete') return CHECK_ICON;
+          return i + 1;
+        };
+        mark = own ?? forStatus ?? (stepIcon());
+      } else {
+        mark = own ?? forStatus ?? (status === 'error' ? ALERT_ICON : null);
+      }
       const inner = (
         <>
           {slot('indicator', mark, 'span', { 'aria-hidden': true, 'data-custom': dataAttr(custom && variant === 'dot') })}
@@ -196,11 +210,13 @@ export function useStepper(input: StepperConfig): StepperComponent {
     });
     // On a narrow box the names give way to "Step 2 of 5: Shipping" (the list still reads in full).
     const current = items[Math.min(value, items.length - 1)];
+    const progressText = () => labels.progress ? labels.progress(value + 1, items.length) : `Step ${value + 1} of ${items.length}`;
+    const summaryContent = () => complete ? labels.status?.complete ?? 'Done' : <>{progressText()}<b>{current?.label}</b></>;
     const summary =
       config.responsive !== false && orientation === 'horizontal' && items.length
         ? slot(
             'summary',
-            complete ? labels.status?.complete ?? 'Done' : <>{labels.progress ? labels.progress(value + 1, items.length) : `Step ${value + 1} of ${items.length}`}<b>{current?.label}</b></>,
+            summaryContent(),
             'div',
             { 'aria-hidden': true },
           )

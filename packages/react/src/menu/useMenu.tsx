@@ -15,7 +15,7 @@ const ROWS = '[role^="menuitem"]';
 const rowsOf = (menu: HTMLElement | null) => (menu ? Array.from(menu.querySelectorAll<HTMLElement>(ROWS)).filter((row) => row.closest('[role="menu"]') === menu) : []);
 const HOVER_DELAY = 120;
 const CHEVRON = (
-  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" focusable="false">
+  <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" focusable="false">
     <path d="m6 4 4 4-4 4" />
   </svg>
 );
@@ -27,7 +27,7 @@ const SEARCH = (
 );
 
 /** A submenu: its own floating menu beside the row that opened it. */
-function SubPanel({ anchorId, props, children }: { anchorId: string; props: PropsBag; children: React.ReactNode }) {
+function SubPanel({ anchorId, props, children }: Readonly<{ anchorId: string; props: PropsBag; children: React.ReactNode }>) {
   const ref = React.useRef<HTMLDivElement | null>(null);
   useFloating({ open: true, anchor: () => document.getElementById(anchorId), floating: ref, placement: 'end-top', offset: 2 });
   return <div {...props} ref={ref}>{children}</div>;
@@ -35,18 +35,26 @@ function SubPanel({ anchorId, props, children }: { anchorId: string; props: Prop
 const TYPEAHEAD_RESET = 500;
 
 const TICK = (
-  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" focusable="false">
+  <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" focusable="false">
     <path d="M3.5 8.5l3 3 6-7" />
   </svg>
 );
 const DOT = (
-  <svg viewBox="0 0 16 16" fill="currentColor" focusable="false">
+  <svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor" focusable="false">
     <circle cx="8" cy="8" r="3" />
   </svg>
 );
 
 const filled = (node: React.ReactNode) => node != null && node !== false && node !== '';
-const toArray = (v: string | readonly string[] | null | undefined): string[] => (v == null ? [] : typeof v === 'string' ? [v] : [...v]);
+const toArray = (v: string | readonly string[] | null | undefined): string[] => {
+  if (v == null) {
+    return [];
+  }
+  if (typeof v === 'string') {
+    return [v];
+  }
+  return [...v];
+};
 /** The text a row is found by: typeahead and search. */
 const textOf = (item: { label?: React.ReactNode; textValue?: string }) => item.textValue ?? (typeof item.label === 'string' || typeof item.label === 'number' ? String(item.label) : '');
 
@@ -243,7 +251,7 @@ export function useMenu(input: MenuConfig): MenuComponent {
     if (printable) {
       const now = Date.now();
       query.current = { text: now - query.current.at > TYPEAHEAD_RESET ? event.key : query.current.text + event.key, at: now };
-      const match = typeaheadIndex(rows.map((r) => r.getAttribute('data-text') ?? r.textContent ?? ''), query.current.text, current);
+      const match = typeaheadIndex(rows.map((r) => r.dataset.text ?? r.textContent ?? ''), query.current.text, current);
       if (match !== -1) rows[match].focus();
     }
   };
@@ -344,7 +352,14 @@ export function useMenu(input: MenuConfig): MenuComponent {
   const checkedIn = (scope: Scope): string[] => (scope.value !== undefined ? toArray(scope.value) : owned[scope.key] ?? toArray(scope.defaultValue));
   const toggleIn = (scope: Scope, rowId: string, item: MenuItem) => {
     const now = checkedIn(scope);
-    const next = scope.mode === 'single' ? [rowId] : now.includes(rowId) ? now.filter((v) => v !== rowId) : [...now, rowId];
+    let next;
+    if (scope.mode === 'single') {
+      next = [rowId];
+    } else if (now.includes(rowId)) {
+      next = now.filter((v) => v !== rowId);
+    } else {
+      next = [...now, rowId];
+    }
     if (scope.value === undefined) setOwned((o) => ({ ...o, [scope.key]: next }));
     scope.onChange?.((scope.mode === 'single' ? rowId : next) as string & string[], item);
   };
@@ -405,7 +420,18 @@ export function useMenu(input: MenuConfig): MenuComponent {
   const row = (item: MenuActionItem | MenuCheckItem, key: string, depth: number, scope: Scope | null): React.ReactNode => {
     const rowId = item.id ?? (textOf(item) || key);
     const managed = !!scope && item.type !== 'checkbox' && item.type !== 'radio';
-    const kind = managed ? (scope!.mode === 'single' ? 'radio' : 'checkbox') : item.type === 'checkbox' || item.type === 'radio' ? item.type : null;
+    let kind;
+    if (managed) {
+      if (scope!.mode === 'single') {
+        kind = 'radio' as const;
+      } else {
+        kind = 'checkbox' as const;
+      }
+    } else if (item.type === 'checkbox' || item.type === 'radio') {
+      kind = item.type;
+    } else {
+      kind = null;
+    }
     const check = kind !== null;
     const checked = managed ? checkedIn(scope!).includes(rowId) : !!(item as MenuCheckItem).checked;
     const selected = !check && !!(item as MenuActionItem).selected;
@@ -425,10 +451,15 @@ export function useMenu(input: MenuConfig): MenuComponent {
         close('select');
       }
     };
+    const menuRole = () => {
+      if (kind === 'checkbox') return 'menuitemcheckbox' as const;
+      if (kind === 'radio') return 'menuitemradio' as const;
+      return 'menuitem' as const;
+    };
     const base: PropsBag = {
       [ITEM]: item,
       key,
-      role: kind === 'checkbox' ? 'menuitemcheckbox' : kind === 'radio' ? 'menuitemradio' : 'menuitem',
+      role: menuRole(),
       tabIndex: -1,
       title: reasonId ? item.disabledReason : undefined,
       'aria-checked': check ? checked : undefined,
@@ -468,9 +499,16 @@ export function useMenu(input: MenuConfig): MenuComponent {
           {selected ? slot('indicator', TICK, 'span', { 'aria-hidden': true, 'data-position': 'end' }) : null}
         </>
       );
+    const selectionIcon = () => {
+      if (checked) {
+        if (kind === 'radio') return DOT;
+        return TICK;
+      }
+      return null;
+    };
     const content = (
       <>
-        {check ? slot('indicator', checked ? (kind === 'radio' ? DOT : TICK) : null, 'span', { 'aria-hidden': true }) : null}
+        {check ? slot('indicator', selectionIcon(), 'span', { 'aria-hidden': true }) : null}
         {inner}
         {reasonId ? (
           <span id={reasonId} hidden>
@@ -519,6 +557,21 @@ export function useMenu(input: MenuConfig): MenuComponent {
     const header = resolveNode(config.header, renderContext);
     const footer = resolveNode(config.footer, renderContext);
     const any = items.some((item) => item.type !== 'separator' && visible(item));
+    const renderItems = () => {
+      if (config.loading) {
+        return slot(
+          'loading',
+          <>
+            <span data-spinner="" data-motion="essential" aria-hidden="true" />
+            {labels.loading}
+          </>,
+          'div',
+          { role: 'status' },
+        );
+      }
+      if (!any) return slot('empty', config.emptyContent ?? labels.empty, 'div', { role: 'status' });
+      return null;
+    };
     const body = (
       <>
         {filled(header) ? slot('header', header, 'div') : null}
@@ -544,19 +597,7 @@ export function useMenu(input: MenuConfig): MenuComponent {
             )
           : null}
         {slot('list', <>{arrows.up}{rows(items, '', 0, menuScope)}{arrows.down}</>, 'div', getListProps())}
-        {config.loading
-          ? slot(
-              'loading',
-              <>
-                <span data-spinner="" data-motion="essential" aria-hidden="true" />
-                {labels.loading}
-              </>,
-              'div',
-              { role: 'status' },
-            )
-          : !any
-            ? slot('empty', config.emptyContent ?? labels.empty, 'div', { role: 'status' })
-            : null}
+        {renderItems()}
         {filled(footer) ? slot('footer', footer, 'div') : null}
       </>
     );

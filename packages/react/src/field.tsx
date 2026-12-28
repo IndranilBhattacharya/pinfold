@@ -254,13 +254,34 @@ export function useField(config: FieldConfig | (Omit<FieldConfig, 'error'> & Fie
     if (Array.isArray(prev) && Array.isArray(next) && prev.length === next.length && prev.every((x, i) => x === next[i])) return;
     if (v.validate) void run(!shown, next);
   });
-  const errorMessage = filled(manual) ? manual : result?.status === 'error' && shown && v.validate ? result.message : native;
+  let errorMessage;
+  if (filled(manual)) {
+    errorMessage = manual;
+  } else if (result?.status === 'error' && shown && v.validate) {
+    errorMessage = result.message;
+  } else {
+    errorMessage = native;
+  }
   const statusMessage = !filled(errorMessage) && shown && result && v.validate && result.status !== 'error' ? result.message : null;
   const raw = v.error;
   const resolved = typeof raw === 'function' ? (raw as (s: FieldErrorState) => React.ReactNode)({ message: errorMessage ?? null, validating, status: filled(errorMessage) ? 'error' : result?.status ?? null }) : raw;
-  const message = filled(resolved) ? resolved : typeof raw === 'function' ? null : errorMessage;
+  let message;
+  if (filled(resolved)) {
+    message = resolved;
+  } else if (typeof raw === 'function') {
+    message = null;
+  } else {
+    message = errorMessage;
+  }
   const invalid = !!config.invalid || filled(message) || v.status === 'error';
-  const status: FieldStatus | null = invalid ? 'error' : shown && result && v.validate ? result.status : v.status ?? null;
+  let status: FieldStatus | null;
+  if (invalid) {
+    status = 'error' as const;
+  } else if (shown && result && v.validate) {
+    status = result.status;
+  } else {
+    status = v.status ?? null;
+  }
   /** The text under the control: the error, or a warning or success from `validate`. */
   const line = filled(message) ? message : statusMessage;
   const descriptionId = `${base}-description`;
@@ -291,7 +312,7 @@ export function useField(config: FieldConfig | (Omit<FieldConfig, 'error'> & Fie
       if (!el?.willValidate || !latest.current.v.validate || form.noValidate ||
           (event.submitter as HTMLButtonElement | null)?.formNoValidate) return;
       // Untouched fields have no edit event to install native validity.
-      if (!dirty.current && !asyncSeen.current) latestRun.current(false);
+      if (!dirty.current && !asyncSeen.current) void latestRun.current(false);
       if (!el.validity.valid) {
         if (!event.defaultPrevented) el.focus();
         event.preventDefault();
@@ -414,10 +435,18 @@ type MessageSlot = (name: string, content: React.ReactNode, tag: string, base?: 
 export function renderFieldMessages(field: Field, description: React.ReactNode, slot: MessageSlot, inlineValidating = false): React.ReactNode {
   const icon = (status: FieldStatus) => slot('statusIcon', <ToneIcon tone={status === 'error' ? 'danger' : status} />, 'span', { 'aria-hidden': true, 'data-status': status });
   const toned = !filled(field.line) && field.status && field.status !== 'error' ? field.status : null;
-  const lineStatus: FieldStatus | null = filled(field.message) ? 'error' : filled(field.line) ? field.status : null;
+  let lineStatus: FieldStatus | null;
+  if (filled(field.message)) {
+    lineStatus = 'error' as const;
+  } else if (filled(field.line)) {
+    lineStatus = field.status;
+  } else {
+    lineStatus = null;
+  }
+  const descriptionContent = () => toned ? <>{icon(toned)}<span>{description}</span></> : description;
   return (
     <>
-      {filled(description) ? slot('description', toned ? <>{icon(toned)}<span>{description}</span></> : description, 'div', { id: field.descriptionId, 'data-status': toned ?? undefined }) : null}
+      {filled(description) ? slot('description', descriptionContent(), 'div', { id: field.descriptionId, 'data-status': toned ?? undefined }) : null}
       {field.validating && !inlineValidating ? slot('validating', null, 'span', { 'aria-hidden': true }) : null}
       {filled(field.line) ? slot('error', <>{lineStatus ? icon(lineStatus) : null}<span>{field.line}</span></>, 'div', { id: field.errorId, 'data-status': lineStatus ?? undefined }) : null}
     </>

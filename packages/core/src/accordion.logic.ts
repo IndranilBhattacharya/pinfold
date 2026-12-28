@@ -75,7 +75,7 @@ export function setAccordionItem(
 ): string[] | null {
   const row = rows.find((r) => r.id === id);
   if (!row || row.disabled || rules.disabled) return null;
-  const isOpen = value.indexOf(id) !== -1;
+  const isOpen = value.includes(id);
   if (isOpen === open) return null;
   if (!open && !rules.collapsible && value.length === 1) return null;
   if (open) return rules.mode === 'single' ? [id] : value.concat(id);
@@ -89,7 +89,7 @@ export function openAllAccordion(
   rules: AccordionRules,
 ): string[] | null {
   if (rules.mode === 'single' || rules.disabled) return null;
-  const next = rows.filter((r) => !r.disabled || value.indexOf(r.id) !== -1).map((r) => r.id);
+  const next = rows.filter((r) => !r.disabled || value.includes(r.id)).map((r) => r.id);
   return sameSet(value, next) ? null : next;
 }
 
@@ -225,5 +225,5 @@ export function shouldMountPanel(
 }
 
 function sameSet(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((v) => b.indexOf(v) !== -1);
+  return a.length === b.length && a.every((v) => b.includes(v));
 }

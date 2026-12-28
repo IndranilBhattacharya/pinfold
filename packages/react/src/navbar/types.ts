@@ -36,7 +36,7 @@ export interface NavbarTool {
   /** Show the label beside the icon. @default false */
   showLabel?: boolean;
   /** A count or a word on its corner; `true` for a dot. */
-  badge?: React.ReactNode | boolean;
+  badge?: React.ReactNode;
   onClick?: (event: React.MouseEvent) => void;
   /** Makes it a link, followed like the bar's links. */
   href?: string;

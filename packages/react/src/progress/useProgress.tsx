@@ -65,7 +65,14 @@ export function useProgress(input: ProgressConfig = {}): ProgressComponent {
   const ring = shape !== 'bar';
   const segmented = variant === 'segmented';
   const bufferPercent = kind !== 'meter' && percent !== null && !segmented ? progressPercent(config.buffer, min, max) : null;
-  const text = percent === null ? undefined : config.formatValue ? config.formatValue(value as number, { min, max, percent }) : progressValueText(percent);
+  let text;
+  if (percent === null) {
+    text = undefined;
+  } else if (config.formatValue) {
+    text = config.formatValue(value as number, { min, max, percent });
+  } else {
+    text = progressValueText(percent);
+  }
   const state: ProgressState = {
     kind,
     shape,
@@ -139,7 +146,16 @@ export function useProgress(input: ProgressConfig = {}): ProgressComponent {
     const labelEl = labelled ? slot('label', label, 'span', { id: labelId, style: config.hideLabel ? VISUALLY_HIDDEN : undefined }) : null;
     const descriptionEl = described ? slot('description', description, 'span', { id: descriptionId }) : null;
     // The value text is already the accessible `aria-valuetext`: shown, not read twice.
-    const shownValue = config.showValue !== false && text !== undefined ? (config.valueLabel !== undefined ? resolve(config.valueLabel, state) : text) : null;
+    let shownValue;
+    if (config.showValue !== false && text !== undefined) {
+      if (config.valueLabel !== undefined) {
+        shownValue = resolve(config.valueLabel, state);
+      } else {
+        shownValue = text;
+      }
+    } else {
+      shownValue = null;
+    }
     const valueAt = (where: ProgressState['valuePosition'], base: PropsBag = {}) =>
       filled(shownValue) && state.valuePosition === where ? slot('value', shownValue, 'span', { 'aria-hidden': true, ...base }) : null;
     const startContent = resolve(config.startContent, state);

@@ -27,7 +27,8 @@ export function sliderValues(values: readonly number[], min: number, max: number
 /** The mark after (direction 1) or before (-1) a value: where an arrow key moves a thumb that snaps to marks. */
 export function sliderNextStop(value: number, direction: 1 | -1, stops: readonly number[]): number {
   const marks = [...stops].sort((a, b) => a - b);
-  const next = direction > 0 ? marks.find((m) => m > value) : marks.reverse().find((m) => m < value);
+  if (direction < 0) marks.reverse();
+  const next = marks.find((m) => direction > 0 ? m > value : m < value);
   return next ?? value;
 }
 

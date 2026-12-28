@@ -104,20 +104,22 @@ export function useDialog(input: DialogConfig = {}): DialogComponent {
     // A panel that scrolls with the page starts at its top, on the panel, unless told otherwise.
     const target = config.initialFocus ?? (scrollBehavior === 'outside' && !p?.querySelector('[data-autofocus]') ? 'panel' : undefined);
     if (p) {
-      const chosen =
-        target === 'panel'
-          ? p
-          : typeof target === 'string'
-            ? p.querySelector<HTMLElement>(target)
-            : target && typeof target === 'object'
-              ? target.current
-              : p.querySelector<HTMLElement>('[data-autofocus]');
+      let chosen;
+      if (target === 'panel') {
+        chosen = p;
+      } else if (typeof target === 'string') {
+        chosen = p.querySelector<HTMLElement>(target);
+      } else if (target && typeof target === 'object') {
+        chosen = target.current;
+      } else {
+        chosen = p.querySelector<HTMLElement>('[data-autofocus]');
+      }
       chosen?.focus({ preventScroll: true });
       if (target === 'panel') el.scrollTop = 0;
       // The browser starts on the first focusable thing; when that is the scrolling body itself, start on the
       // panel instead: reading begins at the title, Tab still reaches the body, and no ring is drawn around the text.
       const active = document.activeElement as HTMLElement | null;
-      if (!chosen && active && p.contains(active) && active.hasAttribute('data-scroll-body')) {
+      if (!chosen && active && p.contains(active) && active.dataset.scrollBody !== undefined) {
         p.setAttribute('tabindex', '-1');
         p.focus({ preventScroll: true });
       }
@@ -229,7 +231,7 @@ export function useDialog(input: DialogConfig = {}): DialogComponent {
                   'footer',
                   <>
                     {footer}
-                    {actions.length ? slot('actions', actions.map(button), 'div') : null}
+                    {actions.length ? slot('actions', actions.map((entry, index) => button(entry, index)), 'div') : null}
                   </>,
                   'div',
                 )

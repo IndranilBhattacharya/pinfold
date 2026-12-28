@@ -43,7 +43,7 @@ const color = {
   err: paint(31),
 };
 const swatch = (hex) => {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
   return tty ? `\x1b[48;2;${r};${g};${b}m  \x1b[0m` : '██';
 };
 
@@ -115,7 +115,7 @@ function banner() {
     '',
     `  ${color.dim('• Fully accessible (WCAG 2.2 AA)')}`,
     `  ${color.dim('• Zero runtime dependencies')}`,
-    `  ${color.dim(`• ${Object.keys(REGISTRY.components || {}).length} accessible components`)}`,
+    '  ' + color.dim(`• ${Object.keys(REGISTRY.components || {}).length} accessible components`),
     `  ${color.dim('• Baseline 2023 CSS styling')}`,
     '',
     '',
@@ -160,7 +160,7 @@ const out = {
 async function askInit(flags) {
   const p = await import('@clack/prompts');
   const project = detect(flags.cwd);
-  p.intro(`${color.brand3('Pinfold')} ${color.dim(`v${VERSION}`)} ${color.dim('— Setup wizard')}`);
+  p.intro(`${color.brand3('Pinfold')} ${color.dim('v' + VERSION)} ${color.dim('— Setup wizard')}`);
   p.log.info(`Detected environment: ${describeProject(project)}`);
   const cancelled = (v) => {
     if (p.isCancel(v)) {
@@ -169,10 +169,15 @@ async function askInit(flags) {
     }
     return v;
   };
+  const defaultLanguage = () => {
+    if (flags.ts) return 'ts';
+    if (flags.js) return 'js';
+    return project.language;
+  };
   const language = cancelled(
     await p.select({
       message: 'Project language',
-      initialValue: flags.language ?? (flags.ts ? 'ts' : flags.js ? 'js' : project.language),
+      initialValue: flags.language ?? (defaultLanguage()),
       options: [
         { value: 'ts', label: 'TypeScript', hint: 'recommended (.tsx)' },
         { value: 'js', label: 'JavaScript', hint: 'standard ESM (.jsx)' },
@@ -242,7 +247,7 @@ async function askInit(flags) {
 
   const preview = createTheme({ primary: Number.isFinite(Number(primary)) ? Number(primary) : primary });
   const accent = preview.contrast.find((r) => r.role === 'primary' && r.step === 600 && r.against === 'light-surface');
-  p.log.info(`Palette preview: ${[100, 300, 500, 700, 900].map((s) => swatch(preview.vars[`--pinfold-primary-${s}`])).join('')}  contrast ${accent.ratio}:1 (WCAG AA)`);
+  p.log.info(`Palette preview: ${[100, 300, 500, 700, 900].map((s) => swatch(preview.vars['--pinfold-primary-' + s])).join('')}  contrast ${accent.ratio}:1 (WCAG AA)`);
   p.outro('Configuration ready. Reviewing planned changes...');
   return { language, dir: dir && dir !== project.componentsDir ? dir : null, components, entryFile: entryFile || null, theme: { primary, style, radius, mode } };
 }
@@ -256,7 +261,7 @@ function palette() {
   console.log(`  ${color.dim('─'.repeat(48))}`);
   for (const name of Object.keys(HUES)) {
     const t = createTheme({ primary: name });
-    const bar = [100, 200, 300, 400, 500, 600, 700, 800, 900].map((s) => swatch(t.vars[`--pinfold-primary-${s}`])).join('');
+    const bar = [100, 200, 300, 400, 500, 600, 700, 800, 900].map((s) => swatch(t.vars['--pinfold-primary-' + s])).join('');
     console.log(`  ${color.bold(name.padEnd(12))}${bar}  ${color.dim(String(HUES[name]).padStart(3) + '°')}`);
   }
   console.log(color.dim('\n  Usage: npx pinfold theme --primary <name> --accent <name> --radius lg\n'));

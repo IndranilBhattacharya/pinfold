@@ -43,7 +43,7 @@ const manifest = {
 };
 writeFileSync(join(app, 'package.json'), JSON.stringify(manifest, null, 2));
 
-const check = (load) => `
+const check = (load) => String.raw`
 const React = ${load('react')};
 const { renderToString } = ${load('react-dom/server')};
 const { Accordion } = ${load('@pinfold/react/accordion')};
@@ -52,7 +52,7 @@ const html = renderToString(React.createElement(Accordion, {
   items: [{ id: 'a', title: 'Alpha', content: 'Alpha body' }, { id: 'b', title: 'Beta', content: 'Beta body' }],
 }));
 for (const text of ['Alpha', 'Alpha body', 'Beta body', 'aria-expanded', 'pinfold-accordion']) {
-  if (!html.includes(text)) throw new Error('server HTML is missing ' + JSON.stringify(text) + ':\\n' + html);
+  if (!html.includes(text)) throw new Error('server HTML is missing ' + JSON.stringify(text) + ':\n' + html);
 }
 const { Button } = ${load('@pinfold/react/button')};
 const { Spinner } = ${load('@pinfold/react/spinner')};
@@ -99,7 +99,7 @@ const { NavMenu } = ${load('@pinfold/react/navmenu')};
 const { ColorPicker } = ${load('@pinfold/react/colorpicker')};
 const buttons = renderToString(React.createElement('div', null, React.createElement(Button, { label: 'Go', tone: 'danger' }), React.createElement(Spinner), React.createElement(Separator, { label: 'or' }), React.createElement(Kbd, { keys: ['mod', 'k'] }), React.createElement(Skeleton, { lines: 2 }), React.createElement(Badge, { label: 'Inbox', count: 120 }), React.createElement(Alert, { title: 'Saved', live: 'polite' }), React.createElement(Avatar, { name: 'Ada Lovelace' }), React.createElement(Card, { title: 'Pro', href: '/pro' }), React.createElement(Progress, { label: 'Up', value: 5 }), React.createElement(Tooltip, { content: 'Hint', trigger: { label: 'Tip' } }), React.createElement(Popover, { title: 'P', trigger: { label: 'Pop' } }), React.createElement(Dialog, { title: 'D', trigger: { label: 'Dlg' } }), React.createElement(Menu, { items: [{ label: 'E' }], trigger: { label: 'Mnu' } }), React.createElement(Toast), React.createElement(Input, { label: 'In', defaultValue: 'typed' }), React.createElement(Checkbox, { label: 'Ch' }), React.createElement(Radio, { label: 'Ra', items: [{ value: 'a', label: 'A' }] }), React.createElement(Switch, { label: 'Sw' }), React.createElement(Toggle, { label: 'Tg', items: [{ value: 'a', label: 'A' }] }), React.createElement(Toolbar, { label: 'Tb', items: [{ label: 'B' }] }), React.createElement(Slider, { label: 'Sl', defaultValue: [7] }), React.createElement(NumberField, { label: 'Nu', defaultValue: 3 }), React.createElement(Otp, { label: 'Ot' }), React.createElement(Tabs, { label: 'Ta', items: [{ id: 'a', label: 'A', content: 'Pa' }] }), React.createElement(Breadcrumb, { items: [{ label: 'H', href: '/' }, { label: 'Here' }] }), React.createElement(Pagination, { count: 9 }), React.createElement(Stepper, { items: [{ label: 'S1' }, { label: 'S2' }] }), React.createElement(Select, { label: 'Se', items: ['A', 'B'], defaultValue: 'B' }), React.createElement(Combobox, { label: 'Co', items: ['A'] }), React.createElement(Tags, { label: 'Tg', items: ['A'] }), React.createElement(Command, { label: 'Cm', items: ['A'] }), React.createElement(Calendar, { defaultValue: '2026-11-08', locale: 'en-GB' }), React.createElement(DatePicker, { label: 'Dp', defaultValue: '2026-11-08', locale: 'en-GB' }), React.createElement(Table, { label: 'Tb', rows: [{ id: 1, name: 'A' }], pageSize: 1 }), React.createElement(Rating, { label: 'Ra', defaultValue: 3 }), React.createElement(Timeline, { label: 'Tl', items: ['A'] }), React.createElement(Empty, { title: 'Em' }), React.createElement(Carousel, { label: 'Ca', slides: ['A', 'B'] }), React.createElement(Resizable, { label: 'Rz', panels: [{ id: 'a', content: 'A' }, { id: 'b', content: 'B' }] }), React.createElement(Sidebar, { label: 'Main', value: 'A', items: ['A', { label: 'B', items: ['C'] }] }), React.createElement(NavMenu, { label: 'Main', items: [{ label: 'P', items: ['A'] }, 'B'] }), React.createElement(ColorPicker, { label: 'Brand', defaultValue: '#336699' })));
 for (const text of ['pinfold-button', 'data-tone="danger"', '>Go<', 'role="status"', 'pinfold-separator', '>or<', 'Ctrl', 'aria-busy="true"', '>99+<', 'role="status"', '>AL<', 'href="/pro"', 'aria-valuenow="5"', '>Tip<', '>Pop<', '<dialog', 'aria-haspopup="menu"', 'aria-label="Notifications"', 'value="typed"', 'type="checkbox"', 'role="radiogroup"', 'role="switch"', 'role="radiogroup"', 'role="toolbar"', 'type="range"', 'type="number"', 'one-time-code', 'role="tablist"', 'aria-current="page"', 'aria-label="Page 9"', 'aria-current="step"']) {
-  if (!buttons.includes(text)) throw new Error('button HTML is missing ' + JSON.stringify(text) + ':\\n' + buttons);
+  if (!buttons.includes(text)) throw new Error('button HTML is missing ' + JSON.stringify(text) + ':\n' + buttons);
 }
 if (!createTheme({ primary: 'emerald' }).vars['--pinfold-primary-500']) throw new Error('palette broken');
 console.log('ok', ${JSON.stringify(pm)}, React.version);
@@ -178,4 +178,4 @@ export function Typed(): React.ReactElement {
 }
 
 rmSync(work, { recursive: true, force: true });
-console.log(`\nconsumer smoke passed (${pm}, React ${react}${ts ? `, TypeScript ${ts}` : ''})`);
+console.log(`\nconsumer smoke passed (${pm}, React ${react}${ts ? ', TypeScript ' + ts : ''})`);

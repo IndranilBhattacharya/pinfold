@@ -176,7 +176,7 @@ export function useTour(input: TourConfig = {}): TourComponent {
     if (cover) raiseToTopLayer(cover);
     const measure = () => {
       const viewport = { width: document.documentElement.clientWidth || window.innerWidth, height: document.documentElement.clientHeight || window.innerHeight };
-      const hole = target && target.isConnected ? spotlightRect(target.getBoundingClientRect(), padding, viewport) : null;
+      const hole = target?.isConnected ? spotlightRect(target.getBoundingClientRect(), padding, viewport) : null;
       if (cover) cover.style.clipPath = hole ? spotlightPath(viewport, hole, radius) : '';
       if (ring && hole) {
         ring.style.left = `${hole.x}px`;
@@ -194,7 +194,7 @@ export function useTour(input: TourConfig = {}): TourComponent {
       el.style.left = '50%';
       el.style.top = '50%';
       el.style.margin = '0';
-      el.removeAttribute('data-side');
+      delete el.dataset.side;
       raiseToTopLayer(el);
     }
     let frame = 0;

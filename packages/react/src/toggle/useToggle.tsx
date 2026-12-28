@@ -54,7 +54,14 @@ export function useToggle(input: ToggleConfig): ToggleComponent {
   useFormReset(self, () => {
     if (config.pressed === undefined) setPressed(config.defaultPressed ?? false);
   });
-  const value = group ? [...selected] : pressed ? ['on'] : [];
+  let value: string[];
+  if (group) {
+    value = [...selected];
+  } else if (pressed) {
+    value = ['on'];
+  } else {
+    value = [];
+  }
   const state: ToggleState = { variant: config.variant ?? 'segmented', size: config.size ?? ctx.size, tone: config.tone ?? ctx.tone, group, value };
   // A single selection draws one indicator that slides to the selected button (every variant).
   const slides = group && !multiple;
@@ -82,7 +89,14 @@ export function useToggle(input: ToggleConfig): ToggleComponent {
 
   const enabled = (i: number) => !config.disabled && !items![i]?.disabled;
   const firstEnabled = group ? items!.findIndex((_, i) => enabled(i)) : -1;
-  const stop = active !== null && group ? active : selectedIndex >= 0 && enabled(selectedIndex) ? selectedIndex : firstEnabled;
+  let stop;
+  if (active !== null && group) {
+    stop = active;
+  } else if (selectedIndex >= 0 && enabled(selectedIndex)) {
+    stop = selectedIndex;
+  } else {
+    stop = firstEnabled;
+  }
   const buttons = () => Array.from(list.current?.querySelectorAll<HTMLButtonElement>('[data-toggle-item]') ?? []);
 
   const onKeyDown = (event: React.KeyboardEvent) => {
@@ -99,8 +113,15 @@ export function useToggle(input: ToggleConfig): ToggleComponent {
     if (!multiple && enabled(next) && !selected.includes(items![next].value)) choose(items![next], event);
   };
 
-  const getRootProps = (props?: PropsBag): PropsBag =>
-    mergeProps(
+  const getRootProps = (props?: PropsBag): PropsBag => {
+    const buttonLabel = () => {
+      if (config.iconOnly) {
+        if (typeof config.label === 'string') return config.label;
+        return undefined;
+      }
+      return undefined;
+    };
+    return mergeProps(
       {
         ...radiusProps(config.radius),
         'data-variant': state.variant,
@@ -123,7 +144,7 @@ export function useToggle(input: ToggleConfig): ToggleComponent {
               ref: self,
               type: 'button',
               'aria-pressed': pressed,
-              'aria-label': config.iconOnly ? (typeof config.label === 'string' ? config.label : undefined) : undefined,
+              'aria-label': buttonLabel(),
               title: config.iconOnly && typeof config.label === 'string' ? config.label : undefined,
               'aria-disabled': config.disabled || undefined,
               'data-pressed': dataAttr(pressed),
@@ -135,6 +156,7 @@ export function useToggle(input: ToggleConfig): ToggleComponent {
       },
       props,
     );
+  };
 
   const render = (rootProps?: ToggleRootProps): React.ReactElement => {
     const cls = (name: string) => (config.unstyled ? undefined : `pinfold-toggle__${name}`);

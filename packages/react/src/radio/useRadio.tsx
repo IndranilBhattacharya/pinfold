@@ -3,9 +3,8 @@ import { cn, dataAttr, dimensionVars, mergeProps, warnOnce, type PropsBag, radiu
 import { usePinfold } from '../provider';
 import { usePinfoldComponent } from '../component';
 import { mergeConfig } from '../preset';
-import { renderSlot, slotProps } from '../slots';
+import { ITEM, renderSlot, slotProps } from '../slots';
 import { filled, hiddenStyle, labelContent, renderChoice, renderFieldMessages, useField, validationAttrs } from '../field';
-import { ITEM } from '../slots';
 import type { RadioApi, RadioComponent, RadioConfig, RadioRootProps, RadioSlot, RadioState } from './types';
 
 /**
@@ -108,13 +107,21 @@ export function useRadio(input: RadioConfig): RadioComponent {
         {slot('label', labelContent(config, config.unstyled), 'legend', hiddenStyle(config.hideLabel))}
         {slot(
           'items',
-          (config.items ?? []).map((row, i) => (
+          (config.items ?? []).map((row, i) => {
+            const radioIcon = () => {
+              if (config.icon === undefined) return null;
+              if (typeof config.icon === 'function') {
+                return config.icon({ checked: selected === row.value, disabled: !!(row.disabled || config.disabled) });
+              }
+              return config.icon;
+            };
+            return (
             <React.Fragment key={row.value}>
               {renderChoice({
                 slot,
                 id: `${field.base}-${i}`,
                 row,
-                indicator: config.icon === undefined ? null : typeof config.icon === 'function' ? config.icon({ checked: selected === row.value, disabled: !!(row.disabled || config.disabled) }) : config.icon,
+                indicator: radioIcon(),
                 item: { 'data-checked': dataAttr(selected === row.value), [ITEM]: { ...row, index: i, checked: selected === row.value } },
                 input: {
                   onFocus: config.onFocus,
@@ -133,7 +140,8 @@ export function useRadio(input: RadioConfig): RadioComponent {
                 },
               })}
             </React.Fragment>
-          )),
+          );
+          }),
           'div',
         )}
         {renderFieldMessages(field, config.description, slot)}

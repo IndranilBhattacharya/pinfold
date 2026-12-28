@@ -73,14 +73,16 @@ export function useSpinner(input: SpinnerConfig = {}): SpinnerComponent {
     // stroke, the one shape CSS borders cannot give: round caps on an arc that grows and shrinks.
     const count = SPINNER_PARTS[state.variant] ?? 0;
     const part = config.unstyled ? undefined : 'pinfold-spinner__part';
-    const parts =
-      state.variant === 'track' ? (
-        <svg className={part} aria-hidden="true" focusable="false">
+    let parts;
+    if (state.variant === 'track') {
+      parts = <svg className={part} aria-hidden="true" focusable="false">
           <circle cx="50%" cy="50%" r="50%" pathLength={100} />
-        </svg>
-      ) : count ? (
-        Array.from({ length: count }, (_, i) => <span key={i} className={part} />)
-      ) : null;
+        </svg>;
+    } else if (count) {
+      parts = Array.from({ length: count }, (_, i) => <span key={i} className={part} />);
+    } else {
+      parts = null;
+    }
     return renderSlot(config, 'root', root, state, parts, (p, c) => <span {...p}>{c}</span>) as React.ReactElement;
   };
 

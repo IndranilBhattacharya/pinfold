@@ -79,13 +79,16 @@ export function inactiveAppShellOptions(
   const hasSidebar = config.sidebar != null && config.sidebar !== false;
   const behavior = config.sidebarBehavior ?? 'auto';
   const collapsible = Boolean(config.sidebarCollapsible);
-  const why = !hasSidebar
-    ? 'there is no `sidebar`.'
-    : behavior === 'inline'
-      ? 'with `sidebarBehavior: "inline"` the sidebar always sits beside the page: there is no drawer.'
-      : behavior === 'auto' && drawer === false
-        ? 'the shell is wider than `breakpoint`, so the sidebar sits beside the page; this applies once it is a drawer.'
-        : '';
+  let why;
+  if (!hasSidebar) {
+    why = 'there is no `sidebar`.' as const;
+  } else if (behavior === 'inline') {
+    why = 'with `sidebarBehavior: "inline"` the sidebar always sits beside the page: there is no drawer.' as const;
+  } else if (behavior === 'auto' && drawer === false) {
+    why = 'the shell is wider than `breakpoint`, so the sidebar sits beside the page; this applies once it is a drawer.' as const;
+  } else {
+    why = '' as const;
+  }
   if (why) {
     if (!collapsible || !hasSidebar) {
       out.sidebarTrigger = why;

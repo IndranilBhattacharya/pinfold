@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { createTableWorkerSource } from '@pinfold/core';
 import { Table } from './Table';
 
 const rows = Array.from({ length: 6 }, (_, i) => ({
@@ -8,6 +9,26 @@ const rows = Array.from({ length: 6 }, (_, i) => ({
 }));
 
 describe('Table interactions', () => {
+  it('accepts a worker source directly and reports a single row', async () => {
+    const worker = Object.assign(new EventTarget(), { postMessage: vi.fn(), terminate: vi.fn() });
+    const source = createTableWorkerSource<typeof rows[number]>(worker as unknown as Worker, 1);
+    const warn = vi.spyOn(console, 'warn');
+    try {
+      const { unmount } = render(<Table label="Worker" dimensions={{ height: 360 }} dataSource={source} columns={['name']} />);
+      expect(await screen.findByText('1 row')).toBeTruthy();
+      const [{ id }] = worker.postMessage.mock.calls[0];
+      await act(async () => {
+        worker.dispatchEvent(new MessageEvent('message', { data: { id, rows: [rows[0]], rowCount: 1 } }));
+      });
+      expect(await screen.findByText('Item 1')).toBeTruthy();
+      expect(warn).not.toHaveBeenCalled();
+      unmount();
+    } finally {
+      warn.mockRestore();
+      source.dispose();
+    }
+  });
+
   it.each([
     { options: { pageSize: 3, page: 2 }, expected: ['4', '5', '6'] },
     { options: { groupBy: 'team' as const }, expected: ['1', '3', '5'] },

@@ -140,7 +140,7 @@ export function useFileUpload(input: FileUploadConfig = {}): FileUploadComponent
   React.useEffect(() => {
     const held = new Set(files);
     let changed = false;
-    for (const file of [...entries.current.keys()]) {
+    for (const file of entries.current.keys()) {
       if (!held.has(file)) {
         drop(file);
         changed = true;
@@ -167,22 +167,15 @@ export function useFileUpload(input: FileUploadConfig = {}): FileUploadComponent
     entry.controller = controller;
     entry.status = 'uploading';
     entry.progress = 0;
-    let pending: Promise<unknown>;
-    try {
-      pending = Promise.resolve(
-        upload(file, {
-          signal: controller.signal,
-          onProgress: (fraction) => {
-            if (controller.signal.aborted) return;
-            entry.progress = Math.max(0, Math.min(1, fraction > 1 ? fraction / 100 : fraction));
-            bump();
-          },
-        }),
-      );
-    } catch (error) {
-      pending = Promise.reject(error);
-    }
-    pending.then(
+    const send = async () => upload(file, {
+      signal: controller.signal,
+      onProgress: (fraction) => {
+        if (controller.signal.aborted) return;
+        entry.progress = Math.max(0, Math.min(1, fraction > 1 ? fraction / 100 : fraction));
+        bump();
+      },
+    });
+    send().then(
       (response) => {
         if (controller.signal.aborted) return;
         entry.controller = null;
@@ -251,8 +244,7 @@ export function useFileUpload(input: FileUploadConfig = {}): FileUploadComponent
   const draggedTypes = (event: React.DragEvent): boolean => {
     const list = event.dataTransfer?.items;
     if (!list || !config.accept) return true;
-    for (let i = 0; i < list.length; i++) {
-      const item = list[i];
+    for (const item of Array.from(list)) {
       if (item.kind === 'file' && item.type && !acceptsFile({ name: '', type: item.type, size: 0 }, config.accept.split(',').filter((r) => !r.trim().startsWith('.')).join(',') || undefined)) return false;
     }
     return true;
@@ -374,16 +366,26 @@ export function useFileUpload(input: FileUploadConfig = {}): FileUploadComponent
       getRootProps(mergeProps({ className: config.unstyled ? config.className : cn('pinfold pinfold-fileupload', config.className), style: vars || config.style ? { ...vars, ...config.style } : undefined }, rootProps as PropsBag)),
     );
     const button = variant === 'button';
-    const browse = labels.browse ?? (button ? (multiple ? 'Choose files' : 'Choose a file') : 'browse');
-    const title = dragging ? labels.drop ?? 'Drop to add' : config.label ?? (button ? null : labels.title ?? (multiple ? 'Drop files here or' : 'Drop a file here or'));
+    const chooseLabel = () => {
+      if (button) {
+        if (multiple) return 'Choose files' as const;
+        return 'Choose a file' as const;
+      }
+      return 'browse' as const;
+    };
+    const browse = labels.browse ?? (chooseLabel());
+    const dropTitle = multiple ? 'Drop files here or' : 'Drop a file here or';
+    const defaultTitle = button ? null : labels.title ?? dropTitle;
+    const title = dragging ? labels.drop ?? 'Drop to add' : config.label ?? defaultTitle;
     const icon = config.icon === undefined ? UPLOAD : config.icon;
+    const browseTitle = dragging ? labels.drop ?? 'Drop to add' : config.label ?? browse;
     const zone = slot(
       'zone',
       <>
         {icon != null ? slot('icon', icon, 'span', { 'aria-hidden': true }) : null}
         <span className={cls('pinfold-fileupload__text')}>
           {button ? (
-            slot('browse', dragging ? labels.drop ?? 'Drop to add' : config.label ?? browse, 'span')
+            slot('browse', browseTitle, 'span')
           ) : (
             <>
               {slot('title', <>{title}{!dragging && config.label == null ? <> {slot('browse', browse, 'span')}</> : null}</>, 'span')}
@@ -406,6 +408,11 @@ export function useFileUpload(input: FileUploadConfig = {}): FileUploadComponent
     };
     const fileRows = items.map((item) => {
       const status = statusText(item);
+      const statusIcon = () => {
+        if (item.status === 'done') return DONE;
+        if (item.status === 'error') return ALERT;
+        return null;
+      };
       const content = (
         <>
           {slot('thumb', item.preview ? (
@@ -434,7 +441,7 @@ export function useFileUpload(input: FileUploadConfig = {}): FileUploadComponent
                   <span>{formatBytes(item.size)}</span>
                   {status != null ? (
                     <span className={cls('pinfold-fileupload__status')}>
-                      {item.status === 'done' ? DONE : item.status === 'error' ? ALERT : null}
+                      {statusIcon()}
                       {status}
                     </span>
                   ) : null}

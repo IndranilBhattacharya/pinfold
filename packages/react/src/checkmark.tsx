@@ -2,7 +2,7 @@ import * as React from 'react';
 import { cn, type PinfoldSize, type PinfoldTone } from '@pinfold/core';
 
 const CHECK = (
-  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" focusable="false">
+  <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" focusable="false">
     <path className="pinfold-checkbox__check" d="M3.5 8.5l3 3 6-7" pathLength={1} />
     <path className="pinfold-checkbox__dash" d="M4 8h8" pathLength={1} />
   </svg>

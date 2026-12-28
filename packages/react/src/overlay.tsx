@@ -73,7 +73,7 @@ export function useFloating({ open, anchor, floating, placement, offset, key, ma
       });
       el.style.left = `${position.x}px`;
       el.style.top = `${position.y}px`;
-      el.setAttribute('data-side', position.side);
+      el.dataset.side = position.side;
       el.style.setProperty('--pinfold-overlay-arrow', `${position.arrow}px`);
     };
     update();
@@ -198,7 +198,7 @@ export function isKeyboardFocus(el: Element): boolean {
  */
 export function restoreFocus(trigger: Element | null, floating: HTMLElement | null): void {
   const active = document.activeElement;
-  if (trigger instanceof HTMLElement && (!active || active === document.body || (floating && floating.contains(active)))) trigger.focus();
+  if (trigger instanceof HTMLElement && (!active || active === document.body || floating?.contains(active))) trigger.focus();
 }
 
 /**

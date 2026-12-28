@@ -10,11 +10,18 @@ import { filled, hiddenStyle, labelContent, renderFieldMessages, useField, valid
 import { useFloating, useMounted, useOverlayLayer } from '../overlay';
 import { VISUALLY_HIDDEN } from '../a11y';
 import { CHEVRON_DOWN_ICON, CLOSE_ICON } from '../nav-icons';
-import { avatarNode, renderRows, rowContext, toRow, toRows, useListNav, useListWindow, type Row } from './listbox';
-import type { ListItemContext } from './listbox';
+import { avatarNode, renderRows, rowContext, toRow, toRows, useListNav, useListWindow, type Row, type ListItemContext } from './listbox';
 import type { SelectApi, SelectComponent, SelectConfig, SelectListContext, SelectRootProps, SelectSlot, SelectState } from './types';
 
-const asList = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : v == null || v === '' ? [] : [String(v)]);
+const asList = (v: unknown): string[] => {
+  if (Array.isArray(v)) {
+    return v.map(String);
+  }
+  if (v == null || v === '') {
+    return [];
+  }
+  return [String(v)];
+};
 const SHARED: Record<string, string> = { label: 'pinfold-field__label', description: 'pinfold-field__description', error: 'pinfold-field__error', statusIcon: 'pinfold-field__icon', validating: 'pinfold-field__validating' };
 const ROW_ROLE = { listbox: 'option', grid: 'row', tree: 'treeitem', dialog: undefined } as const;
 
@@ -124,7 +131,12 @@ export function useSelect<V extends string = string>(input: SelectConfig<V>): Se
     if (!open) {
       if (key === 'ArrowDown' || key === 'ArrowUp' || key === 'Enter' || key === ' ' || key === 'Home' || key === 'End') {
         event.preventDefault();
-        setOpen(true, key === 'Home' ? 'first' : key === 'End' ? 'last' : undefined);
+        const openingEdge = () => {
+          if (key === 'Home') return 'first' as const;
+          if (key === 'End') return 'last' as const;
+          return undefined;
+        };
+        setOpen(true, openingEdge());
       } else if (key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
         setOpen(true);
         nav.typeahead(key);
@@ -217,7 +229,15 @@ export function useSelect<V extends string = string>(input: SelectConfig<V>): Se
       trigger.current?.focus();
     };
     const contexts = chosen.map((r, index) => rowContext(r, index, true, false, (e?: React.SyntheticEvent) => (e ? unchoose(r.value, e) : remove(r.value))));
-    const lead = (r: Row) => (r.avatar != null ? slot('avatar', avatarNode(r.avatar), 'span', { 'aria-hidden': true }) : r.icon != null ? slot('icon', r.icon, 'span', { 'aria-hidden': true }) : null);
+    const lead = (r: Row) => {
+      if (r.avatar != null) {
+        return slot('avatar', avatarNode(r.avatar), 'span', { 'aria-hidden': true });
+      }
+      if (r.icon != null) {
+        return slot('icon', r.icon, 'span', { 'aria-hidden': true });
+      }
+      return null;
+    };
     let shown: React.ReactNode;
     if (config.renderValue && chosen.length) shown = config.renderValue(contexts, state);
     else if (!chosen.length) shown = slot('placeholder', config.placeholder ?? 'Select…', 'span');
@@ -247,7 +267,7 @@ export function useSelect<V extends string = string>(input: SelectConfig<V>): Se
         </>
       );
     const canClear = !!config.clearable && value.length > 0 && !disabled;
-    const label = slot('label', labelContent(config, config.unstyled), 'label', { id: field.labelId, ...hiddenStyle(config.hideLabel), onClick: (e: React.MouseEvent) => (e.preventDefault(), trigger.current?.focus()) }, SHARED.label);
+    const label = slot('label', labelContent(config, config.unstyled), 'label', { id: field.labelId, ...hiddenStyle(config.hideLabel), onClick: (e: React.MouseEvent) => { e.preventDefault(); trigger.current?.focus(); } }, SHARED.label);
     const control = slot(
       'control',
       <>
@@ -307,33 +327,35 @@ export function useSelect<V extends string = string>(input: SelectConfig<V>): Se
       getRowProps,
       close: () => setOpen(false),
     });
+    const emptyStatus = () => rows.length ? undefined : config.emptyText ?? 'No options';
+    const renderOptions = () => custom ? (
+        config.renderList!(listCtx())
+      ) : (
+        <>
+          {arrows.up}
+          {renderRows({
+            rows,
+            slot: slot as never,
+            listId,
+            labelId: field.labelId,
+            multiple,
+            selected: value,
+            active: nav.active,
+            setActive: nav.setActive,
+            optionId: nav.optionId,
+            onPick: (row, event) => pick(row, event),
+            unstyled: config.unstyled,
+            window: listWindow,
+            status: emptyStatus(),
+          })}
+          {arrows.down}
+        </>
+      );
     const list =
       open && mounted
         ? slot(
             'popup',
-            custom ? (
-              config.renderList!(listCtx())
-            ) : (
-              <>
-                {arrows.up}
-                {renderRows({
-                  rows,
-                  slot: slot as never,
-                  listId,
-                  labelId: field.labelId,
-                  multiple,
-                  selected: value,
-                  active: nav.active,
-                  setActive: nav.setActive,
-                  optionId: nav.optionId,
-                  onPick: (row, event) => pick(row, event),
-                  unstyled: config.unstyled,
-                  window: listWindow,
-                  status: rows.length ? undefined : config.emptyText ?? 'No options',
-                })}
-                {arrows.down}
-              </>
-            ),
+            renderOptions(),
             'div',
             {
               ref: popup,

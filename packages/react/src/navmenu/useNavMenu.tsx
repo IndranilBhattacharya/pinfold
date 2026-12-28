@@ -19,7 +19,18 @@ const CLOSE_DELAY = 260;
 function moveFocus(list: HTMLElement[], from: Element | null, key: string, forward: string, back: string): boolean {
   if (!list.length) return false;
   const at = list.indexOf(from as HTMLElement);
-  const next = key === forward ? (at + 1) % list.length : key === back ? (at - 1 + list.length) % list.length : key === 'Home' ? 0 : key === 'End' ? list.length - 1 : -1;
+  let next;
+  if (key === forward) {
+    next = (at + 1) % list.length;
+  } else if (key === back) {
+    next = (at - 1 + list.length) % list.length;
+  } else if (key === 'Home') {
+    next = 0 as const;
+  } else if (key === 'End') {
+    next = list.length - 1;
+  } else {
+    next = -1;
+  }
   if (next < 0) return false;
   list[next].focus();
   return true;
@@ -59,7 +70,12 @@ export function useNavMenu(input: NavMenuConfig): NavMenuComponent {
   if (previous.current !== open) {
     const from = items.findIndex((item) => sidebarKey(item) === previous.current);
     const to = items.findIndex((item) => sidebarKey(item) === open);
-    motion.current = from < 0 || to < 0 ? 'in' : to > from ? 'forward' : 'backward';
+    const direction = () => {
+      if (from < 0 || to < 0) return 'in' as const;
+      if (to > from) return 'forward' as const;
+      return 'backward' as const;
+    };
+    motion.current = direction();
     previous.current = open;
   }
   const highlight = config.highlight !== false;
@@ -208,6 +224,7 @@ export function useNavMenu(input: NavMenuConfig): NavMenuComponent {
               },
             }
           : {};
+      const itemTag = item.href !== undefined && !item.disabled ? 'a' : 'button';
       const top = panel
         ? slot(
             'trigger',
@@ -242,7 +259,7 @@ export function useNavMenu(input: NavMenuConfig): NavMenuComponent {
               {item.icon ? slot('icon', item.icon, 'span', { 'aria-hidden': true }) : null}
               {item.label}
             </>,
-            item.href !== undefined && !item.disabled ? 'a' : 'button',
+            itemTag,
             {
               ...(item.href !== undefined && !item.disabled ? { href: item.href, target: item.target } : { type: 'button', 'aria-disabled': item.disabled || undefined }),
               'aria-current': key === value ? 'page' : undefined,
@@ -253,11 +270,12 @@ export function useNavMenu(input: NavMenuConfig): NavMenuComponent {
             },
           );
       const columns = item.columns ?? (links.length > 3 ? 2 : 1);
+      const renderItemContent = () => typeof item.content === 'function' ? item.content({ close: () => setOpen(null), open: isOpen }) : item.content;
       const panelEl = panel
         ? slot(
             'panel',
             <>
-              {item.content != null ? slot('content', typeof item.content === 'function' ? item.content({ close: () => setOpen(null), open: isOpen }) : item.content, 'div') : null}
+              {item.content != null ? slot('content', renderItemContent(), 'div') : null}
               {links.length
                 ? slot(
                     'grid',

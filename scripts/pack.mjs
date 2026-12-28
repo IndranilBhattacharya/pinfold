@@ -19,7 +19,7 @@ export function packTarballs(dir, packages = ['core', 'css', 'react']) {
       .map((f) => {
         const name = f.replace(/-\d.*$/, '');
         const scoped = name.startsWith('pinfold-') ? `@pinfold/${name.slice('pinfold-'.length)}` : name;
-        return [scoped, `file:${join(dir, f).replace(/\\/g, '/')}`];
+        return [scoped, `file:${join(dir, f).replaceAll('\\', '/')}`];
       }),
   );
 }

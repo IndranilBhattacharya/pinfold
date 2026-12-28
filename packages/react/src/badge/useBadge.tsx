@@ -147,8 +147,15 @@ export function useBadge(input: BadgeConfig = {}): BadgeComponent {
   };
 
   const interactive = clickable || !!config.dismissible;
-  const getRootProps = (props?: PropsBag): PropsBag =>
-    mergeProps(
+  const getRootProps = (props?: PropsBag): PropsBag => {
+    const pulseTarget = () => {
+      if (config.pulse) {
+        if (showDot || dotOnly) return 'dot' as const;
+        return 'badge' as const;
+      }
+      return undefined;
+    };
+    return mergeProps(
       {
         // Nothing to show is neither seen nor read; a finished dismiss leaves the layout.
         hidden: (!visible && !anchored) || gone ? true : undefined,
@@ -160,7 +167,7 @@ export function useBadge(input: BadgeConfig = {}): BadgeComponent {
         'data-dot-only': dataAttr(dotOnly),
         'data-count-only': dataAttr(text != null && !hasLabel && !filled(icon) && !filled(endIcon) && !filled(config.avatar) && !showDot && !config.dismissible),
         'data-invisible': dataAttr(invisible),
-        'data-pulse': config.pulse ? (showDot || dotOnly ? 'dot' : 'badge') : undefined,
+        'data-pulse': pulseTarget(),
         'data-interactive': dataAttr(interactive),
         'data-placement': anchored ? placement : undefined,
         'data-anchor-shape': anchored ? shape : undefined,
@@ -169,6 +176,7 @@ export function useBadge(input: BadgeConfig = {}): BadgeComponent {
       },
       props,
     );
+  };
 
   const render = (rootProps?: BadgeRootProps): React.ReactElement => {
     const cls = (name: string) => (config.unstyled ? undefined : name);
@@ -182,12 +190,13 @@ export function useBadge(input: BadgeConfig = {}): BadgeComponent {
     );
     const countText = text != null && config.formatCount ? config.formatCount(Math.max(0, Math.floor(config.count as number))) : text;
     const labelId = `${id}-label`;
+    const labelProps = config.dismissible ? { id: labelId } : {};
     const body = (
       <>
         {filled(config.avatar) ? slot('avatar', config.avatar, { 'aria-hidden': true }) : null}
         {showDot ? slot('dot', null, { 'aria-hidden': true }) : null}
         {filled(icon) ? slot('icon', icon, { 'aria-hidden': true }) : null}
-        {hasLabel ? slot('label', label, config.dismissible ? { id: labelId } : {}) : null}
+        {hasLabel ? slot('label', label, labelProps) : null}
         {/* A space for assistive tech ("Inbox 3"); flex layout drops it visually. */}
         {hasLabel && text != null ? ' ' : null}
         {text != null ? slot('count', countText) : null}
@@ -197,23 +206,25 @@ export function useBadge(input: BadgeConfig = {}): BadgeComponent {
       </>
     );
     const out = invisible ? -1 : undefined;
+    const actionProps = () => config.href
+        ? {
+            href: config.href,
+            target: config.target,
+            rel: buttonRel(config.target, config.rel),
+            tabIndex: out,
+            onClick: (event: React.MouseEvent<HTMLElement>) => {
+              config.onClick?.(event);
+              followLink(event, config.href, ctx.navigate, config.target);
+            },
+          }
+        : { type: 'button', tabIndex: out, onClick: (event: React.MouseEvent<HTMLElement>) => config.onClick?.(event) };
+    const actionTag = config.href ? 'a' : 'button';
     const action = clickable
       ? slot(
           'action',
           body,
-          config.href
-            ? {
-                href: config.href,
-                target: config.target,
-                rel: buttonRel(config.target, config.rel),
-                tabIndex: out,
-                onClick: (event: React.MouseEvent<HTMLElement>) => {
-                  config.onClick?.(event);
-                  followLink(event, config.href, ctx.navigate, config.target);
-                },
-              }
-            : { type: 'button', tabIndex: out, onClick: (event: React.MouseEvent<HTMLElement>) => config.onClick?.(event) },
-          config.href ? 'a' : 'button',
+          actionProps(),
+          actionTag,
         )
       : body;
     const dismissButton = config.dismissible

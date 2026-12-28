@@ -197,6 +197,13 @@ export function useCommand(input: CommandConfig): CommandComponent {
         ),
       ),
     );
+    const emptyText = () => {
+      if (rows.length) return undefined;
+      if (loading) return labels.loading ?? 'Loading…';
+      if (async && remote.failed) return labels.error ?? 'Could not load results';
+      return empty;
+    };
+    const loadingLabel = remote.loadingMore ? labels.loadingMore ?? 'Loading more…' : labels.loading ?? 'Loading…';
     const panel = slot(
       'panel',
       <>
@@ -241,11 +248,11 @@ export function useCommand(input: CommandConfig): CommandComponent {
             query,
             checks: false,
             unstyled: config.unstyled,
-            status: rows.length ? undefined : loading ? labels.loading ?? 'Loading…' : async && remote.failed ? labels.error ?? 'Could not load results' : empty,
+            status: emptyText(),
           })}
           {/* Commands being refreshed stay, with a loading row under them; so does a page on its way. */}
           {(loading || remote.loadingMore) && rows.length
-            ? slot('loadMore', remote.loadingMore ? labels.loadingMore ?? 'Loading more…' : labels.loading ?? 'Loading…', 'div', { role: 'presentation', 'data-pending': '', className: cls('pinfold-command__loadMore pinfold-command__empty') })
+            ? slot('loadMore', loadingLabel, 'div', { role: 'presentation', 'data-pending': '', className: cls('pinfold-command__loadMore pinfold-command__empty') })
             : null}
           {arrows.down}
           </>,

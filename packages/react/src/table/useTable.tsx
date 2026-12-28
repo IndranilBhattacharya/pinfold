@@ -131,6 +131,9 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
   const [rowHeights, setRowHeights] = React.useState<Record<string, number>>({});
   const [detailHeights, setDetailHeights] = React.useState<Record<string, number>>({});
   const [collapsed, setCollapsed] = React.useState<readonly string[]>([]);
+  const toggleGroup = (key: string) => {
+    setCollapsed(current => current.includes(key) ? current.filter(k => k !== key) : [...current, key]);
+  };
   const [groupKey, setGroupKeyState] = useControllableState<string | null>({ value: config.groupBy === undefined ? undefined : (config.groupBy as string | null), defaultValue: (config.defaultGroupBy as string | undefined) ?? null });
   const [menuKey, setMenuKey] = React.useState<string | null>(null);
   const [columnsOpen, setColumnsOpen] = React.useState(false);
@@ -212,7 +215,8 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
   // Columns
   const sample = React.useMemo(() => {
     if (!source) return rows.slice(0, 25);
-    for (const b of blocks.current.values()) return b.slice(0, 25);
+    const first = blocks.current.values().next();
+    if (!first.done) return first.value.slice(0, 25);
     return EMPTY;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, source, blocks.current.size]);
@@ -241,17 +245,24 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
         if (!filterFn && c.filterKey) {
           // A value list keyed by identity: lists compare that identity, conditions the value as usual.
           const id = c.filterKey;
+          // Reuse the same membership test for every row in this filter pass.
+          const memberships = new WeakMap<GridFilter, Set<string>>();
           filterFn = (row, f) => {
             const v = c.read(row);
             if (f.op !== 'in' && f.op !== 'notIn') return filterMatcher(f, c.type)(v);
-            const list = (Array.isArray(f.value) ? f.value : [f.value]).map(toText);
-            const has = v === null || v === undefined || v === '' ? list.includes('') : list.includes(id(v, row));
+            let values = memberships.get(f);
+            if (!values) {
+              values = new Set((Array.isArray(f.value) ? f.value : [f.value]).map(toText));
+              memberships.set(f, values);
+            }
+            const blank = v === null || v === undefined || v === '';
+            const has = values.has(blank ? '' : id(v, row));
             return f.op === 'in' ? has : !has;
           };
         }
         return { key: c.key, type: c.type, value: c.read, compare: c.compare, filterFn, searchable: c.searchable };
       }),
-    [resolved],
+    [resolved, filters],
   );
   const sortable = (c: Col) => c.sortable ?? !!config.sortable;
   const filterable = (c: Col) => c.filterable ?? !!config.filterable;
@@ -265,7 +276,7 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
       for (const x of Array.isArray(v) ? v : [v]) if (x != null && x !== '') seen.add(toText(x));
       if (seen.size >= 100) break;
     }
-    return [...seen].sort().map((v) => ({ value: v, label: v }));
+    return [...seen].sort((left, right) => Number(left > right) - Number(left < right)).map((v) => ({ value: v, label: v }));
   };
 
   // The pipeline (client rows): filter, sort, page, group
@@ -359,7 +370,12 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
     const own = new Map<number, number>();
     if (virtual && !source && (Object.keys(rowHeights).length || entries.some((e) => e.kind === 'detail'))) {
       entries.forEach((e, i) => {
-        const k = keyOf(rowOf(e), e.kind === 'group' ? i : e.kind === 'remote' ? e.pos : e.index);
+        const rowIndex = () => {
+          if (e.kind === 'group') return i;
+          if (e.kind === 'remote') return e.pos;
+          return e.index;
+        };
+        const k = keyOf(rowOf(e), rowIndex());
         if (e.kind === 'detail') own.set(i, detailHeights[k] ?? 180);
         else if (e.kind === 'row' && rowHeights[k]) own.set(i, rowHeights[k]);
       });
@@ -418,7 +434,8 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
     vr.reset();
     const first = next[0];
     const title = first ? resolved.find((c) => c.key === first.key)?.title ?? first.key : '';
-    setAnnounce(first ? `${title}, ${first.direction}${next.length > 1 ? `, then ${next.length - 1} more` : ''}` : 'Not sorted');
+    const additionalSorts = next.length > 1 ? ', then ' + (next.length - 1) + ' more' : '';
+    setAnnounce(first ? `${title}, ${first.direction}${additionalSorts}` : 'Not sorted');
   };
   // The latest filters, so two controls committing in one tick both count.
   const latestFilters = React.useRef(filters);
@@ -549,10 +566,10 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
 
   // Columns: resize, reorder
   const snapshotWidths = (): Record<string, number> => {
-    const out: Record<string, number> = { ...(colState.widths ?? {}) };
+    const out: Record<string, number> = { ...colState.widths };
     tableRef.current?.querySelectorAll<HTMLElement>('thead th[data-key]').forEach((th) => {
       const k = th.dataset.key!;
-      if (out[k] === undefined) out[k] = th.offsetWidth;
+      out[k] ??= th.offsetWidth;
     });
     return out;
   };
@@ -600,11 +617,20 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
         const at = new Intl.DateTimeFormat(undefined, { dateStyle: individual ? undefined : 'medium', timeStyle: individual ? undefined : 'short', ...dates });
         out.set(c.key, (v) => {
           if (v === null || v === undefined || v === '') return '';
-          const d = v instanceof Date ? v : new Date(typeof v === 'string' && v.length === 10 ? v + 'T00:00:00Z' : (v as string | number));
+          const dateInput = typeof v === 'string' && v.length === 10 ? v + 'T00:00:00Z' : (v as string | number);
+          const d = v instanceof Date ? v : new Date(dateInput);
           if (Number.isNaN(d.getTime())) return toText(v);
           return typeof v === 'string' && v.length === 10 ? day.format(d) : at.format(d);
         });
-      } else if (c.type === 'boolean') out.set(c.key, (v) => (v === null || v === undefined ? '' : v ? 'Yes' : 'No'));
+      } else if (c.type === 'boolean') out.set(c.key, (v) => {
+        if (v === null || v === undefined) {
+          return '';
+        }
+        if (v) {
+          return 'Yes';
+        }
+        return 'No';
+      });
       else if (c.options) {
         const labels = new Map(optionsOf(c).map((o) => [o.value, o.label]));
         out.set(c.key, (v) => labels.get(toText(v)) ?? toText(v));
@@ -644,11 +670,11 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
     if (!tr) return;
     const y = event.clientY;
     const height = tr.offsetHeight;
-    tr.setAttribute('data-resizing', '');
+    tr.dataset.resizing = '';
     trackPointer(event, (e) => {
       const size = Math.max(rowHeight * 0.75, Math.round(height + e.clientY - y));
       setRowHeights((m) => ({ ...m, [heightKey]: size }));
-    }, () => tr.removeAttribute('data-resizing'));
+    }, () => delete tr.dataset.resizing);
   };
   const startRowDrag = (event: React.PointerEvent<HTMLElement>, index: number) => {
     if (!orderIsData || event.button !== 0) return;
@@ -692,7 +718,7 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
     const e = entryAt(r);
     const row = rowOf(e);
     const rowKey = keyOfEntry(e);
-    if (e.kind === 'group' && (key === 'Enter' || key === ' ')) setCollapsed(collapsed.includes(e.group.key) ? collapsed.filter((k) => k !== e.group.key) : [...collapsed, e.group.key]);
+    if (e.kind === 'group' && (key === 'Enter' || key === ' ')) toggleGroup(e.group.key);
     else if (!row || e.kind === 'detail') return false;
     else if (key === ' ' && selection !== 'none') toggleRow(rowKey, event.shiftKey);
     else if ((key === 'Enter' || key === 'F2') && col && col.editable && config.onCellEdit) startEdit(row, col, rowKey);
@@ -766,7 +792,7 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
   const groupable = (c: Col) => !source && !tree && (c.groupable ?? !!config.groupable);
   const menus = config.columnMenu ?? (anySortable || (anyFilterable && !filterRowMode) || resolved.some(groupable) || !!config.toolbar);
   const headerOf = (key: string) => tableRef.current?.querySelector<HTMLElement>(`thead th[data-key="${typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(key) : key}"]`) ?? null;
-  const pinColumn = (key: string, pin: 'start' | 'end' | undefined) => setColState({ ...colState, pinned: { ...(colState.pinned ?? {}), [key]: pin } });
+  const pinColumn = (key: string, pin: 'start' | 'end' | undefined) => setColState({ ...colState, pinned: { ...colState.pinned, [key]: pin } });
   const showColumn = (key: string, on: boolean) => {
     const next = new Set(hidden);
     if (on) next.delete(key);
@@ -785,7 +811,12 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
         return toText(v);
       }
     };
-    const op = f.op ?? (Array.isArray(f.value) ? 'in' : c?.type === 'text' || !c ? 'contains' : 'equals');
+    const defaultOperator = () => {
+      if (Array.isArray(f.value)) return 'in' as const;
+      if (c?.type === 'text' || !c) return 'contains' as const;
+      return 'equals' as const;
+    };
+    const op = f.op ?? (defaultOperator());
     if (op === 'empty') return L.operators?.empty ?? 'is empty';
     if (op === 'notEmpty') return L.operators?.notEmpty ?? 'is not empty';
     if (op === 'between') {
@@ -827,11 +858,19 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
     );
 
   const exportCsv = () => {
-    const list = source ? [] : tree ? shown : ordered;
+    let list: readonly number[];
+    if (source) {
+      list = [];
+    } else if (tree) {
+      list = shown;
+    } else {
+      list = ordered;
+    }
     return toCsv(rows, list, columns.map((c) => ({ header: c.title, value: c.read })));
   };
   const downloadCsv = (name?: string) => {
-    const file = name ?? (typeof config.toolbar === 'object' && typeof config.toolbar.export === 'string' ? config.toolbar.export : `${typeof config.label === 'string' ? config.label : 'table'}.csv`);
+    const tableName = typeof config.label === 'string' ? config.label : 'table';
+    const file = name ?? (typeof config.toolbar === 'object' && typeof config.toolbar.export === 'string' ? config.toolbar.export : `${tableName}.csv`);
     const url = URL.createObjectURL(new Blob([exportCsv()], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a');
     a.href = url;
@@ -852,7 +891,15 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
       getRootProps(mergeProps({ className: config.unstyled ? config.className : cn('pinfold pinfold-table', config.className), style: vars || config.style ? { ...vars, ...config.style } : undefined, 'data-fixed': dataAttr(fixedLayout) }, rootProps)),
     );
     const name = typeof config.label === 'string' ? config.label : 'Table';
-    const tabFor = (r: number, c: number) => (grid ? (focus.r === r && focus.c === c ? 0 : -1) : undefined);
+    const tabFor = (r: number, c: number) => {
+      if (grid) {
+        if (focus.r === r && focus.c === c) {
+          return 0;
+        }
+        return -1;
+      }
+      return undefined;
+    };
     const cellNav = (r: number, c: number) => (grid ? { 'data-r': r, 'data-c': c, tabIndex: tabFor(r, c), onFocus: () => (focus.r !== r || focus.c !== c) && setFocus({ r, c }) } : {});
 
     // Pinned columns stick: start ones after the utility columns, end ones from the end.
@@ -911,8 +958,8 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
             { role: 'group', 'aria-label': 'Filters' },
           )
         : null;
-    let toolbar: React.ReactNode = null;
-    if (tb) {
+    const renderToolbar = () => {
+      if (!tb) return null;
       const columnsButtonProps = { ref: columnsButton, type: 'button' as const, 'aria-haspopup': 'dialog' as const, 'aria-expanded': columnsOpen, onClick: () => setColumnsOpen(!columnsOpen) };
       const parts = {
         search:
@@ -944,7 +991,7 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
           </button>
         ) : null,
       };
-      toolbar = slot(
+      return slot(
         'toolbar',
         tb.render ? (
           tb.render({ search, setSearch, selectedCount: selected.length, filters: active, clearFilters: () => setFilters([]), columnsButtonProps, exportCsv, downloadCsv, parts })
@@ -963,7 +1010,8 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
         'div',
         { role: 'toolbar', 'aria-label': `${name} tools`, 'aria-controls': `${base}-table` },
       );
-    }
+    };
+    const toolbar = renderToolbar();
 
     // Head
     const headerCells = columns.map((c, i) => {
@@ -972,8 +1020,24 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
       const filter = filters.find((f) => f.key === c.key) ?? null;
       const label = typeof c.header === 'function' ? c.header({ column: c, sort: sort ? { direction: sort.direction, index: at } : null, filter }) : c.header ?? c.title;
       const ci = lead + i;
-      const indicator = sort ? (sort.direction === 'ascending' ? SORT_UP : SORT_DOWN) : SORT_BOTH;
+      let indicator;
+      if (sort) {
+        if (sort.direction === 'ascending') {
+          indicator = SORT_UP;
+        } else {
+          indicator = SORT_DOWN;
+        }
+      } else {
+        indicator = SORT_BOTH;
+      }
       const press = (event: React.MouseEvent) => setSort(nextSorts(sorts, c.key, event.shiftKey && config.multiSort !== false));
+      const columnDropSide = () => {
+        if (drag?.over === c.key && drag.key !== c.key) {
+          if (drag.after) return 'after' as const;
+          return 'before' as const;
+        }
+        return undefined;
+      };
       const dragProps = config.reorderableColumns
         ? {
             draggable: true,
@@ -1004,9 +1068,15 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
               dragKey.current = null;
               setDrag(null);
             },
-            'data-drop': drag?.over === c.key && drag.key !== c.key ? (drag.after ? 'after' : 'before') : undefined,
+            'data-drop': columnDropSide(),
           }
         : {};
+      const sortDirection = () => {
+        if (sort) return sort.direction;
+        if (sortable(c)) return 'none' as const;
+        return undefined;
+      };
+      const menuIcon = filter && !filterIsBlank(filter) ? ICON.funnel : ICON.more;
       return (
         <React.Fragment key={c.key}>
           {slot(
@@ -1026,7 +1096,7 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
                   )
                 : <span className={cls('pinfold-table__title')}>{label}</span>}
               {menus
-                ? slot('menuButton', filter && !filterIsBlank(filter) ? ICON.funnel : ICON.more, 'button', {
+                ? slot('menuButton', menuIcon, 'button', {
                     type: 'button',
                     tabIndex: grid ? -1 : undefined,
                     'aria-label': L.columnMenu ? L.columnMenu(c.title) : `${c.title} column`,
@@ -1076,7 +1146,7 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
               'data-sorted': sort ? '' : undefined,
               'data-filtered': dataAttr(filter && !filterIsBlank(filter)),
               'data-menu': dataAttr(menus),
-              'aria-sort': sort ? sort.direction : sortable(c) ? 'none' : undefined,
+              'aria-sort': sortDirection(),
               ...pinAttrs(c, i),
               ...cellNav(-1, ci),
               ...dragProps,
@@ -1092,24 +1162,31 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
           const filter = filters.find((f) => f.key === c.key) ?? null;
           const label = L.filter ? L.filter(c.title) : `Filter ${c.title}`;
           const setter = (value: unknown, op?: GridFilterOp) => setFilter(c.key, value, op);
+          const renderFilter = () => {
+            if (!filterable(c)) return null;
+            if (c.filter) {
+              return (
+                c.filter({ column: c, filter, setFilter: setter })
+              );
+            }
+            return (
+              <FilterControl
+                type={c.type}
+                tone={state.tone}
+                label={label}
+                filter={filter}
+                options={optionsOf(c)}
+                setFilter={setter}
+                className={cls}
+                labels={{ any: 'Any', yes: 'Yes', no: 'No', from: 'from', to: 'to', placeholder: 'Filter…' }}
+              />
+            );
+          };
           return (
             <React.Fragment key={c.key}>
               {slot(
                 'filter',
-                !filterable(c) ? null : c.filter ? (
-                  c.filter({ column: c, filter, setFilter: setter })
-                ) : (
-                  <FilterControl
-                    type={c.type}
-                    tone={state.tone}
-                    label={label}
-                    filter={filter}
-                    options={optionsOf(c)}
-                    setFilter={setter}
-                    className={cls}
-                    labels={{ any: 'Any', yes: 'Yes', no: 'No', from: 'from', to: 'to', placeholder: 'Filter…' }}
-                  />
-                ),
+                renderFilter(),
                 'td',
                 { [ITEM]: { column: c } satisfies TableItemContext<Row>, ...pinAttrs(c, i) },
               )}
@@ -1122,8 +1199,13 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
       'head',
       <>
         <tr aria-rowindex={virtual ? 1 : undefined}>
-          {leads.map((name) =>
-            leadCell(
+          {leads.map((name) => {
+            const leadLabel = () => {
+              if (name === 'select') return 'Select' as const;
+              if (name === 'expand') return L.expand ?? 'Show details';
+              return L.reorder ?? 'Drag to reorder';
+            };
+            return leadCell(
               name,
               'th',
               -1,
@@ -1138,9 +1220,10 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
                   onChange={toggleAll}
                 />
               ) : (
-                <span style={VISUALLY_HIDDEN}>{name === 'select' ? 'Select' : name === 'expand' ? L.expand ?? 'Show details' : L.reorder ?? 'Drag to reorder'}</span>
+                <span style={VISUALLY_HIDDEN}>{leadLabel()}</span>
               ),
-            ),
+            );
+          },
           )}
           {headerCells}
         </tr>
@@ -1171,6 +1254,7 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
       if (!sub) return null;
       return <SubTable config={{ variant: 'plain', density, size: state.size, tone: state.tone, lines: config.lines, striped: config.striped, hideLabel: true, ...sub } as TableConfig<Row>} />;
     };
+    const rowDropSide = rowDrag?.after ? 'after' : 'before';
     const drawRow = (e: Entry, r: number): React.ReactNode => {
       const height = virtual ? sizes.size(r) : undefined;
       if (e.kind === 'group') {
@@ -1200,7 +1284,7 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
                           tabIndex={grid ? -1 : undefined}
                           className={cls('pinfold-table__groupToggle')}
                           aria-expanded={!shut}
-                          onClick={() => setCollapsed(shut ? collapsed.filter((k) => k !== g.key) : [...collapsed, g.key])}
+                          onClick={() => toggleGroup(g.key)}
                         >
                           {CHEVRON}
                           <span>{value || '—'}</span>
@@ -1301,54 +1385,56 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
         />
       ) : null;
       const withResizer = (node: React.ReactNode) => (resizer ? <>{node}{resizer}</> : node);
+      const renderLead = (leadName: Lead) => {
+        if (leadName === 'select') {
+          return (
+            <CheckMark
+              type={selection === 'single' ? 'radio' : 'checkbox'}
+              tone={state.tone}
+              name={selection === 'single' ? `${base}-row` : undefined}
+              tabIndex={grid ? -1 : undefined}
+              aria-label={L.selectRow ? L.selectRow(toText(columns[0]?.read(row))) : `Select ${toText(columns[0]?.read(row))}`}
+              checked={on}
+              onChange={() => undefined}
+              onClick={(event) => {
+                event.stopPropagation();
+                toggleRow(rowKey, event.shiftKey);
+              }}
+            />
+          );
+        }
+        if (leadName === 'expand') {
+          return (
+            expandButton(rowCtx, rowKey, open, `${base}-detail-${rowKey}`)
+          );
+        }
+        return (
+          slot('handle', ICON.grip, 'button', {
+            type: 'button',
+            tabIndex: grid ? -1 : undefined,
+            'aria-label': `${L.reorder ?? 'Drag to reorder'}: ${toText(columns[0]?.read(row))}`,
+            'aria-disabled': orderIsData ? undefined : true,
+            title: orderIsData ? undefined : 'Clear sorting and filters to reorder rows',
+            onKeyDown: (event: React.KeyboardEvent) => {
+              if (!orderIsData || !event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+              event.preventDefault();
+              event.stopPropagation();
+              const to = index + (event.key === 'ArrowDown' ? 1 : -1);
+              if (to < 0 || to >= rows.length) return;
+              moveRow(index, to);
+              setFocus({ r: r + (event.key === 'ArrowDown' ? 1 : -1), c: leadAt('handle') });
+              moveFocus.current = true;
+            },
+            onPointerDown: (event: React.PointerEvent<HTMLElement>) => startRowDrag(event, index),
+          })
+        );
+      };
       return (
         <React.Fragment key={rowKey}>
           {slot(
             'row',
             <>
-              {leads.map((leadName) =>
-                leadCell(
-                  leadName,
-                  'td',
-                  r,
-                  withResizer(leadName === 'select' ? (
-                    <CheckMark
-                      type={selection === 'single' ? 'radio' : 'checkbox'}
-                      tone={state.tone}
-                      name={selection === 'single' ? `${base}-row` : undefined}
-                      tabIndex={grid ? -1 : undefined}
-                      aria-label={L.selectRow ? L.selectRow(toText(columns[0]?.read(row))) : `Select ${toText(columns[0]?.read(row))}`}
-                      checked={on}
-                      onChange={() => undefined}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        toggleRow(rowKey, event.shiftKey);
-                      }}
-                    />
-                  ) : leadName === 'expand' ? (
-                    expandButton(rowCtx, rowKey, open, `${base}-detail-${rowKey}`)
-                  ) : (
-                    slot('handle', ICON.grip, 'button', {
-                      type: 'button',
-                      tabIndex: grid ? -1 : undefined,
-                      'aria-label': `${L.reorder ?? 'Drag to reorder'}: ${toText(columns[0]?.read(row))}`,
-                      'aria-disabled': orderIsData ? undefined : true,
-                      title: orderIsData ? undefined : 'Clear sorting and filters to reorder rows',
-                      onKeyDown: (event: React.KeyboardEvent) => {
-                        if (!orderIsData || !event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
-                        event.preventDefault();
-                        event.stopPropagation();
-                        const to = index + (event.key === 'ArrowDown' ? 1 : -1);
-                        if (to < 0 || to >= rows.length) return;
-                        moveRow(index, to);
-                        setFocus({ r: r + (event.key === 'ArrowDown' ? 1 : -1), c: leadAt('handle') });
-                        moveFocus.current = true;
-                      },
-                      onPointerDown: (event: React.PointerEvent<HTMLElement>) => startRowDrag(event, index),
-                    })
-                  )),
-                ),
-              )}
+              {leads.map((leadName) => leadCell(leadName, 'td', r, withResizer(renderLead(leadName))))}
               {columns.map((c, i) => {
                 const value = c.read(row);
                 const formatted = formatters.get(c.key)!(value, row);
@@ -1436,7 +1522,7 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
               'data-selected': dataAttr(on),
               'data-expanded': dataAttr(open),
               'data-dragging': dataAttr(rowDrag?.from === index),
-              'data-drop': rowDrag && rowDrag.over === index && rowDrag.from !== index ? (rowDrag.after ? 'after' : 'before') : undefined,
+              'data-drop': rowDrag?.over === index && rowDrag.from !== index ? rowDropSide : undefined,
               style: ownHeight || height ? { blockSize: ownHeight ?? height } : undefined,
               ...(action
                 ? {
@@ -1458,35 +1544,35 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
         </React.Fragment>
       );
     };
-    let bodyRows: React.ReactNode;
-    if (!count && config.loading)
-      bodyRows = Array.from({ length: Math.min(pageSize || 5, 5) }, (_, i) => (
-        <tr key={i} aria-hidden="true">
-          {Array.from({ length: span }, (_, j) => (
-            <td key={j} className={cls('pinfold-table__cell')}>
-              {slot('loading', null, 'span')}
-            </td>
-          ))}
-        </tr>
-      ));
-    else if (!count)
-      bodyRows = (
-        <tr>
-          {slot('empty', config.emptyText ?? 'Nothing to show', 'td', { colSpan: span })}
-        </tr>
-      );
-    else {
+    const renderBody = () => {
+      if (!count && config.loading)
+        return Array.from({ length: Math.min(pageSize || 5, 5) }, (_, i) => (
+          <tr key={i} role="presentation">
+            {Array.from({ length: span }, (_, j) => (
+              <td key={j} className={cls('pinfold-table__cell')}>
+                {slot('loading', null, 'span')}
+              </td>
+            ))}
+          </tr>
+        ));
+      if (!count)
+        return (
+          <tr>
+            {slot('empty', config.emptyText ?? 'Nothing to show', 'td', { colSpan: span })}
+          </tr>
+        );
       const list: React.ReactNode[] = [];
       for (let r = start; r < end; r++) list.push(drawRow(entryAt(r), r));
-      const spacer = (h: number, key: string) => (h > 0 ? <tr key={key} aria-hidden="true" className={cls('pinfold-table__spacer')} style={{ blockSize: h }}><td colSpan={span} /></tr> : null);
-      bodyRows = (
+      const spacer = (h: number, key: string) => (h > 0 ? <tr key={key} role="presentation" className={cls('pinfold-table__spacer')} style={{ blockSize: h }}><td colSpan={span} /></tr> : null);
+      return (
         <>
           {win ? spacer(win.before, 'before') : null}
           {list}
           {win ? spacer(win.after, 'after') : null}
         </>
       );
-    }
+    };
+    const bodyRows = renderBody();
     const totals = columns.some((c) => c.aggregate) && !source ? (
       slot(
         'totals',
@@ -1504,52 +1590,62 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
 
     // Footer: pages, page size, the range
     const rowTotal = source ? srcCount : config.total ?? ordered.length;
-    const fmtN = new Intl.NumberFormat();
-    const from = pageSize > 0 && !virtual ? (current - 1) * pageSize + 1 : 1;
-    const to = pageSize > 0 && !virtual ? Math.min(rowTotal, current * pageSize) : rowTotal;
-    const rangeText = L.range ? L.range(from, to, rowTotal) : virtual ? `${fmtN.format(rowTotal)} rows` : `${fmtN.format(rowTotal ? from : 0)}–${fmtN.format(to)} of ${fmtN.format(rowTotal)}`;
-    const showFooter = (pageSize > 0 && !virtual) || virtual || !!config.pageSizes;
-    const footer = showFooter
-      ? slot(
-          'footer',
-          <>
-            <span className={cls('pinfold-table__info')} aria-live="polite">
-              {rangeText}
-            </span>
-            {config.pageSizes && !virtual ? (
-              <div className={cls('pinfold-table__pageSize')}>
-                <span aria-hidden="true">{L.pageSize ?? 'Rows per page'}</span>
-                {renderSlot(
-                  config,
-                  'pageSize',
-                  slotProps(config, 'pageSize', {
-                    label: L.pageSize ?? 'Rows per page',
-                    value: String(pageSize),
-                    options: pageChoices,
-                    onChange: chooseSize,
-                  }),
-                  state,
-                  null,
-                  (p) => <PageSize {...(p as unknown as SubSelectProps)} tone={state.tone} className={cls('pinfold-table__pageSizeSelect')} />,
-                )}
-              </div>
-            ) : null}
-            {pageSize > 0 && !virtual && pageCount > 1 ? (
-              <Pager
-                count={pageCount}
-                page={current}
-                size="sm"
-                variant="ghost"
-                tone={state.tone}
-                loading={state.loading}
-                label={`${name} pages`}
-                onChange={setPage}
-              />
-            ) : null}
-          </>,
-          'div',
-        )
-      : null;
+    const formatRange = () => {
+      const fmtN = new Intl.NumberFormat();
+      const paged = pageSize > 0 && !virtual;
+      const from = paged ? (current - 1) * pageSize + 1 : 1;
+      const to = paged ? Math.min(rowTotal, current * pageSize) : rowTotal;
+      if (L.range) return L.range(from, to, rowTotal);
+      if (!virtual) return `${fmtN.format(rowTotal ? from : 0)}–${fmtN.format(to)} of ${fmtN.format(rowTotal)}`;
+      const unit = rowTotal === 1 ? 'row' : 'rows';
+      return `${fmtN.format(rowTotal)} ${unit}`;
+    };
+    const rangeText = formatRange();
+    const renderFooter = () => {
+      const showFooter = (pageSize > 0 && !virtual) || virtual || !!config.pageSizes;
+      return showFooter
+        ? slot(
+            'footer',
+            <>
+              <span className={cls('pinfold-table__info')} aria-live="polite">
+                {rangeText}
+              </span>
+              {config.pageSizes && !virtual ? (
+                <div className={cls('pinfold-table__pageSize')}>
+                  <span aria-hidden="true">{L.pageSize ?? 'Rows per page'}</span>
+                  {renderSlot(
+                    config,
+                    'pageSize',
+                    slotProps(config, 'pageSize', {
+                      label: L.pageSize ?? 'Rows per page',
+                      value: String(pageSize),
+                      options: pageChoices,
+                      onChange: chooseSize,
+                    }),
+                    state,
+                    null,
+                    (p) => <PageSize {...(p as unknown as SubSelectProps)} tone={state.tone} className={cls('pinfold-table__pageSizeSelect')} />,
+                  )}
+                </div>
+              ) : null}
+              {pageSize > 0 && !virtual && pageCount > 1 ? (
+                <Pager
+                  count={pageCount}
+                  page={current}
+                  size="sm"
+                  variant="ghost"
+                  tone={state.tone}
+                  loading={state.loading}
+                  label={`${name} pages`}
+                  onChange={setPage}
+                />
+              ) : null}
+            </>,
+            'div',
+          )
+        : null;
+    };
+    const footer = renderFooter();
 
     const content = (
       <>

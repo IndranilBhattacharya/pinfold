@@ -12,7 +12,7 @@ export interface FileLike {
 
 /** Whether a file matches an `accept` list (`.png,image/*,application/pdf`), as the file dialog would. */
 export function acceptsFile(file: FileLike, accept: string | undefined): boolean {
-  if (!accept || !accept.trim()) return true;
+  if (!accept?.trim()) return true;
   const name = file.name.toLowerCase();
   const type = (file.type || '').toLowerCase();
   return accept
@@ -47,7 +47,11 @@ export function fileRulesHint(options: { accept?: string; maxSize?: number; maxF
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean)
-      .map((rule) => (rule.startsWith('.') ? rule.slice(1).toUpperCase() : rule.endsWith('/*') ? `${rule.slice(0, -2)}s` : (rule.split('/')[1] ?? rule).toUpperCase()));
+      .map((rule) => {
+        if (rule.startsWith('.')) return rule.slice(1).toUpperCase();
+        if (rule.endsWith('/*')) return rule.slice(0, -2) + 's';
+        return (rule.split('/')[1] ?? rule).toUpperCase();
+      });
     if (kinds.length) parts.push(kinds.length > 1 ? `${kinds.slice(0, -1).join(', ')} or ${kinds[kinds.length - 1]}` : kinds[0]);
   }
   if (options.maxSize) parts.push(`up to ${formatBytes(options.maxSize, locale)}`);

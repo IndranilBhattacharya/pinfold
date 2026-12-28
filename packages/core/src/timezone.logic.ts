@@ -4,7 +4,7 @@
  */
 
 /** A wall time: "2026-11-09T14:30" or "2026-11-09T14:30:15". No zone: it means what the clock shows. */
-export type WallTime = string;
+export type WallTime = ReturnType<typeof instantToWall>;
 
 const WALL = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?/;
 const formatters = new Map<string, Intl.DateTimeFormat>();
@@ -41,7 +41,7 @@ export function isTimeZone(timeZone: string | null | undefined): timeZone is str
 /** A wall time read as if it were UTC, in ms: the arithmetic every conversion is built on. */
 function wallAsUtc(wall: WallTime): number {
   const m = WALL.exec(wall);
-  if (!m) return NaN;
+  if (!m) return Number.NaN;
   return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4] ?? 0), Number(m[5] ?? 0), Number(m[6] ?? 0));
 }
 
@@ -61,7 +61,7 @@ export function zoneOffset(instant: number | Date, timeZone: string): number {
 /** The instant (epoch ms) at which a clock in `timeZone` shows `wall`. NaN when `wall` is not a date. */
 export function wallToInstant(wall: WallTime, timeZone: string): number {
   const local = wallAsUtc(wall);
-  if (Number.isNaN(local)) return NaN;
+  if (Number.isNaN(local)) return Number.NaN;
   // Guess with the offset at that moment as if UTC, then correct with the offset at the guess.
   const first = local - zoneOffset(local, timeZone) * 60000;
   const second = local - zoneOffset(first, timeZone) * 60000;
@@ -73,8 +73,15 @@ export function wallToInstant(wall: WallTime, timeZone: string): number {
 }
 
 /** What a clock in `timeZone` shows at an instant: "2026-11-09T14:30" (`seconds: true` adds ":15"). */
-export function instantToWall(instant: number | Date | string, timeZone: string, options: { seconds?: boolean } = {}): WallTime {
-  const t = typeof instant === 'number' ? instant : typeof instant === 'string' ? Date.parse(instant) : instant.getTime();
+export function instantToWall(instant: number | Date | string, timeZone: string, options: { seconds?: boolean } = {}): string {
+  let t;
+  if (typeof instant === 'number') {
+    t = instant;
+  } else if (typeof instant === 'string') {
+    t = Date.parse(instant);
+  } else {
+    t = instant.getTime();
+  }
   if (Number.isNaN(t)) return '';
   const d = new Date(clockAt(t, timeZone));
   const base = `${pad(d.getUTCFullYear(), 4)}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
@@ -128,7 +135,7 @@ export function valueToWall(value: string, timeZone: string): WallTime {
 export function timeZones(): string[] {
   try {
     const all = (Intl as unknown as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf?.('timeZone');
-    if (all && all.length) return all.includes('UTC') ? all : ['UTC', ...all];
+    if (all?.length) return all.includes('UTC') ? all : ['UTC', ...all];
   } catch {
     // Older engines: the list below.
   }

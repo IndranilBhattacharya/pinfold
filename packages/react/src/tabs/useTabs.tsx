@@ -99,7 +99,7 @@ export function useTabs<Id extends string = string>(input: TabsConfig<Id>): Tabs
   };
   const step = (by: 1 | -1) => {
     for (let n = 1; n <= items.length; n++) {
-      const i = (((selected < 0 ? 0 : selected) + by * n) % items.length + items.length) % items.length;
+      const i = ((Math.max(selected, 0) + by * n) % items.length + items.length) % items.length;
       if (enabled(i)) return select(i);
     }
   };
@@ -157,8 +157,15 @@ export function useTabs<Id extends string = string>(input: TabsConfig<Id>): Tabs
     if ((config.activation ?? 'auto') === 'auto') select(next, event);
   };
 
-  const getRootProps = (props?: PropsBag): PropsBag =>
-    mergeProps(
+  const getRootProps = (props?: PropsBag): PropsBag => {
+    const panelVariant = () => {
+      if ((config.panelVariant ?? 'auto') === 'auto') {
+        if (variant === 'enclosed') return 'card' as const;
+        return 'plain' as const;
+      }
+      return config.panelVariant;
+    };
+    return mergeProps(
       {
         ...radiusProps(config.radius),
         'data-variant': variant,
@@ -167,7 +174,7 @@ export function useTabs<Id extends string = string>(input: TabsConfig<Id>): Tabs
         'data-size': state.size,
         'data-tone': state.tone,
         'data-full-width': dataAttr(config.fullWidth && orientation === 'horizontal'),
-        'data-panel-variant': (config.panelVariant ?? 'auto') === 'auto' ? (variant === 'enclosed' ? 'card' : 'plain') : config.panelVariant,
+        'data-panel-variant': panelVariant(),
         'data-mode': nav ? 'nav' : 'tabs',
         'data-direction': direction ?? undefined,
         'data-animate': dataAttr(!ctx.disableAnimation),
@@ -175,6 +182,7 @@ export function useTabs<Id extends string = string>(input: TabsConfig<Id>): Tabs
       },
       props,
     );
+  };
 
   // The selected panel; with `keepMounted` every one; with `lazy` every one shown before.
   const mounted = (i: number) => i === selected || !!config.keepMounted || (!!config.lazy && visited.current.has(items[i]?.id));
@@ -199,8 +207,16 @@ export function useTabs<Id extends string = string>(input: TabsConfig<Id>): Tabs
         {slot('indicator', null, 'span', { 'aria-hidden': true })}
         {items.map((item, i) => {
           const isSelected = i === selected;
+          const tabIndex = i === stop ? 0 : -1;
           const link = item.href !== undefined && !item.disabled;
           const context = { ...item, index: i, selected: isSelected };
+          const reorderShortcut = () => {
+            if (config.onReorder) {
+              if (horizontal) return 'Control+Shift+ArrowLeft Control+Shift+ArrowRight' as const;
+              return 'Control+Shift+ArrowUp Control+Shift+ArrowDown' as const;
+            }
+            return '' as const;
+          };
           return (
             <React.Fragment key={item.id}>
               {slot(
@@ -239,9 +255,9 @@ export function useTabs<Id extends string = string>(input: TabsConfig<Id>): Tabs
                   'aria-current': nav && isSelected ? 'page' : undefined,
                   'aria-controls': !nav && mounted(i) ? `${base}-panel-${i}` : undefined,
                   'aria-disabled': item.disabled || undefined,
-                  'aria-keyshortcuts': [closable(i) ? 'Delete' : '', config.onReorder ? (horizontal ? 'Control+Shift+ArrowLeft Control+Shift+ArrowRight' : 'Control+Shift+ArrowUp Control+Shift+ArrowDown') : ''].filter(Boolean).join(' ') || undefined,
+                  'aria-keyshortcuts': [closable(i) ? 'Delete' : '', reorderShortcut()].filter(Boolean).join(' ') || undefined,
                   'aria-describedby': [closable(i) ? hint : '', config.onReorder ? moveHint : ''].filter(Boolean).join(' ') || undefined,
-                  'data-drop': drop && drop.at === i ? drop.side : undefined,
+                  'data-drop': drop?.at === i ? drop.side : undefined,
                   'data-dragging': dataAttr(config.onReorder ? dragFrom.current === i && drop !== null : false),
                   ...(config.onReorder
                     ? {
@@ -278,7 +294,7 @@ export function useTabs<Id extends string = string>(input: TabsConfig<Id>): Tabs
                     : null),
                   'data-tabs-tab': '',
                   'data-selected': dataAttr(isSelected),
-                  tabIndex: nav ? undefined : i === stop ? 0 : -1,
+                  tabIndex: nav ? undefined : tabIndex,
                   onClick: (event: React.MouseEvent) => {
                     if (item.disabled) {
                       event.preventDefault();
@@ -363,7 +379,7 @@ export function useTabs<Id extends string = string>(input: TabsConfig<Id>): Tabs
     select: (id) => select(items.findIndex((item) => item.id === id)),
     next: () => step(1),
     previous: () => step(-1),
-    focus: () => tabs()[selected >= 0 ? selected : 0]?.focus(),
+    focus: () => tabs()[Math.max(selected, 0)]?.focus(),
     getRootProps,
     render,
   };

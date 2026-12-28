@@ -48,7 +48,14 @@ export function useVirtualRows(enabled: boolean, sizes: RowSizes, scroller: Reac
       if (ratioRef.current === 1 || event.ctrlKey || Math.abs(event.deltaY) < Math.abs(event.deltaX)) return;
       if (event.deltaY < 0 ? top.current <= 0 : top.current >= total - body) return;
       event.preventDefault();
-      const unit = event.deltaMode === 1 ? sizes.height : event.deltaMode === 2 ? el.clientHeight : 1;
+      let unit;
+      if (event.deltaMode === 1) {
+        unit = sizes.height;
+      } else if (event.deltaMode === 2) {
+        unit = el.clientHeight;
+      } else {
+        unit = 1 as const;
+      }
       place(el, top.current + event.deltaY * unit);
     };
     el.addEventListener('scroll', onScroll, { passive: true });

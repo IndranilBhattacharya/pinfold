@@ -22,7 +22,7 @@ export function treeCheckStates(roots: readonly TreeNodeLike[], checked: Readonl
     const states = kids.map((k) => walk(k, depth + 1));
     // A disabled leaf cannot change, so it does not hold its parent back.
     const own = kids.flatMap((k, i) => (k.disabled && !k.children?.length ? [] : [states[i]]));
-    if (own.length) state = own.every((s) => s === true) ? true : own.every((s) => s === false) ? false : 'mixed';
+    if (own.length) state = own.every(s => s === own[0]) ? own[0] : 'mixed';
     out.set(node.id, state);
     return state;
   };

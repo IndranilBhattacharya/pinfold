@@ -161,18 +161,23 @@ export function useBreadcrumb(input: BreadcrumbConfig): BreadcrumbComponent {
       const menu = item.menu?.length ? item.menu : null;
       // A crumb with a menu and nowhere to go is itself the menu's button.
       const own = menu && !link && !current;
-      const body = own
-        ? (
+      const renderCrumb = () => {
+        if (own) {
+          return (
             <Menu
               trigger={slot('menuButton', <>{text(item)}{CHEVRON_DOWN_ICON}</>, 'button', { type: 'button', 'data-crumb-trigger': '' }) as React.ReactElement}
               items={menuItems(menu)}
               size={state.size}
               offset={config.menuOffset}
             />
-          )
-        : link
-          ? slot('link', text(item), 'a', { href: item.href, title: tip(item), 'data-icon-only': dataAttr(item.iconOnly), onClick: (event: React.MouseEvent<HTMLElement>) => follow(event, item, index) })
-          : slot('link', text(item), 'span', { 'aria-current': current ? 'page' : undefined, 'aria-disabled': item.disabled || undefined, title: tip(item), 'data-icon-only': dataAttr(item.iconOnly), tabIndex: -1 });
+          );
+        }
+        if (link) {
+          return slot('link', text(item), 'a', { href: item.href, title: tip(item), 'data-icon-only': dataAttr(item.iconOnly), onClick: (event: React.MouseEvent<HTMLElement>) => follow(event, item, index) });
+        }
+        return slot('link', text(item), 'span', { 'aria-current': current ? 'page' : undefined, 'aria-disabled': item.disabled || undefined, title: tip(item), 'data-icon-only': dataAttr(item.iconOnly), tabIndex: -1 });
+      };
+      const body = renderCrumb();
       const toggle =
         menu && !own ? (
           <Menu trigger={slot('menuButton', CHEVRON_DOWN_ICON, 'button', { type: 'button', 'aria-label': menuLabel, title: menuLabel }) as React.ReactElement} offset={config.menuOffset} items={menuItems(menu)} size={state.size} />

@@ -88,12 +88,28 @@ export interface SkeletonBone {
 
 export const SKELETON_SHAPES: readonly SkeletonBoneKind[] = ['line', 'text', 'circle', 'square', 'rect', 'pill', 'row', 'stack', 'grid', 'space'];
 export const SKELETON_PRESETS: readonly SkeletonPresetName[] = ['text', 'avatar-text', 'card', 'list', 'table', 'form', 'sidebar', 'tabs', 'article', 'dashboard', 'profile'];
-const OPTION_KEYS = ['width', 'height', 'ratio', 'radius', 'gap', 'align', 'frame', 'repeat', 'last', 'columns', 'grow', 'count', 'rows'];
-const GROUPS = ['row', 'stack', 'grid'];
+const OPTION_KEYS = new Set(['width', 'height', 'ratio', 'radius', 'gap', 'align', 'frame', 'repeat', 'last', 'columns', 'grow', 'count', 'rows']);
+const GROUPS = new Set(['row', 'stack', 'grid']);
 const MAX_REPEAT = 200;
 
-const len = (v: unknown): string | undefined => (typeof v === 'number' ? `${v}px` : typeof v === 'string' && v !== '' ? v : undefined);
-const ratio = (v: unknown): string | undefined => (typeof v === 'number' ? String(v) : typeof v === 'string' && v !== '' ? v : undefined);
+const len = (v: unknown): string | undefined => {
+  if (typeof v === 'number') {
+    return `${v}px`;
+  }
+  if (typeof v === 'string' && v !== '') {
+    return v;
+  }
+  return undefined;
+};
+const ratio = (v: unknown): string | undefined => {
+  if (typeof v === 'number') {
+    return String(v);
+  }
+  if (typeof v === 'string' && v !== '') {
+    return v;
+  }
+  return undefined;
+};
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const whole = (v: unknown, fallback: number, max = MAX_REPEAT) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(0, Math.floor(v))) : fallback);
 
@@ -128,9 +144,9 @@ function walk(nodes: unknown, path: string, problems: string[]): SkeletonBone[] 
       problems.push(`\`${at}\` must be an object such as { line: '60%' }.`);
       return;
     }
-    const shapes = Object.keys(node).filter((k) => (SKELETON_SHAPES as readonly string[]).indexOf(k) !== -1 || k === 'preset');
+    const shapes = Object.keys(node).filter((k) => (SKELETON_SHAPES as readonly string[]).includes(k) || k === 'preset');
     for (const key of Object.keys(node)) {
-      if (shapes.indexOf(key) === -1 && OPTION_KEYS.indexOf(key) === -1) problems.push(`\`${at}.${key}\` is not a layout key. Shapes: ${SKELETON_SHAPES.join(', ')}, preset.`);
+      if (!shapes.includes(key) && !OPTION_KEYS.has(key)) problems.push(`\`${at}.${key}\` is not a layout key. Shapes: ${SKELETON_SHAPES.join(', ')}, preset.`);
     }
     if (shapes.length !== 1) {
       problems.push(shapes.length ? `\`${at}\` has two shapes (${shapes.join(', ')}); give it one.` : `\`${at}\` has no shape: use one of ${SKELETON_SHAPES.join(', ')} or preset.`);
@@ -148,7 +164,7 @@ function one(node: SkeletonNode, key: string, at: string, problems: string[]): S
   const n = node as unknown as SkeletonNodeOptions & Record<string, unknown>;
   const raw = n[key];
   if (key === 'preset') {
-    if ((SKELETON_PRESETS as readonly string[]).indexOf(raw as string) === -1) {
+    if (!(SKELETON_PRESETS as readonly string[]).includes(raw as string)) {
       problems.push(`\`${at}.preset\` must be one of ${SKELETON_PRESETS.join(', ')}.`);
       return [];
     }
@@ -170,7 +186,7 @@ function one(node: SkeletonNode, key: string, at: string, problems: string[]): S
   if (n.frame) bone.frame = true;
   if (n.grow) bone.grow = true;
   const sizeArg = raw === true ? undefined : raw;
-  if (GROUPS.indexOf(key) !== -1) {
+  if (GROUPS.has(key)) {
     bone.children = walk(raw, `${at}.${key}`, problems);
     if (key === 'grid') bone.columns = whole(n.columns, 2, 12) || 1;
     return [bone];

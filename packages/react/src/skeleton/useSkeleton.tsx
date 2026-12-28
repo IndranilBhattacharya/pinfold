@@ -61,13 +61,17 @@ export function useSkeleton(input: SkeletonConfig = {}): SkeletonComponent {
   const animation = config.animation ?? 'shimmer';
   const count = Math.max(1, Math.floor(config.count ?? 1));
   // Which form draws it: a layout (written, a preset, or copies), the earlier `items`, or one shape.
-  const nodes: readonly SkeletonNode[] | null = config.layout
-    ? config.layout
-    : config.preset
-      ? skeletonPreset(config.preset, { count: config.count, rows: config.rows ?? (config.preset === 'text' && config.lines && config.lines > 1 ? config.lines : undefined), columns: config.columns })
-      : !Array.isArray(config.items) && count > 1
-        ? [{ grid: Array.from({ length: count }, () => nodeOf(config)), columns: Math.max(1, Math.min(count, config.columns ?? 1)), gap: '1rem' }]
-        : null;
+  const skeletonNodes = () => {
+    if (config.layout) return config.layout;
+    if (config.preset) {
+      return skeletonPreset(config.preset, { count: config.count, rows: config.rows ?? (config.preset === 'text' && config.lines && config.lines > 1 ? config.lines : undefined), columns: config.columns });
+    }
+    if (!Array.isArray(config.items) && count > 1) {
+      return [{ grid: Array.from({ length: count }, () => nodeOf(config)), columns: Math.max(1, Math.min(count, config.columns ?? 1)), gap: '1rem' }];
+    }
+    return null;
+  };
+  const nodes: readonly SkeletonNode[] | null = skeletonNodes();
   const laidOut = nodes !== null;
   const composed = !laidOut && Array.isArray(config.items);
 
@@ -132,7 +136,7 @@ export function useSkeleton(input: SkeletonConfig = {}): SkeletonComponent {
           style: dimensionVars('skeleton', one.dimensions),
           [ITEM]: one,
         },
-        one.items ? one.items.map(item) : lines(one),
+        one.items ? one.items.map((entry, index) => item(entry, index)) : lines(one),
       );
 
     // The layout form: one wrapper per node, painted lines inside the leaves.
@@ -146,13 +150,29 @@ export function useSkeleton(input: SkeletonConfig = {}): SkeletonComponent {
       if (b.ratio) style['--pinfold-skel-ratio'] = b.ratio;
       if (b.columns) style['--pinfold-skel-cols'] = b.columns;
       const leaf = b.kind === 'line' || b.kind === 'text' ? 'text' : b.kind;
-      const content = group ? b.children!.map(bone) : b.kind === 'space' ? null : b.lines ? b.lines.map((width, i) => line(i, { inlineSize: width })) : line(0);
+      let content;
+      if (group) {
+        content = b.children!.map((entry, index) => bone(entry, index));
+      } else if (b.kind === 'space') {
+        content = null;
+      } else if (b.lines) {
+        content = b.lines.map((width, i) => line(i, { inlineSize: width }));
+      } else {
+        content = line(0);
+      }
+      const groupDirection = () => {
+        if (group) {
+          if (b.kind === 'stack') return 'column' as const;
+          return b.kind;
+        }
+        return undefined;
+      };
       return shape(
         key,
         {
           'data-kind': b.kind,
           'data-variant': group || b.kind === 'space' ? undefined : leaf,
-          'data-direction': group ? (b.kind === 'stack' ? 'column' : b.kind) : undefined,
+          'data-direction': groupDirection(),
           'data-align': b.align,
           'data-frame': b.frame ? '' : undefined,
           'data-grow': b.grow || b.flexible ? '' : undefined,
@@ -165,7 +185,14 @@ export function useSkeleton(input: SkeletonConfig = {}): SkeletonComponent {
       );
     };
 
-    const body = laidOut ? normalizeSkeletonLayout(nodes).map(bone) : composed ? config.items!.map(item) : lines(config);
+    let body;
+    if (laidOut) {
+      body = normalizeSkeletonLayout(nodes).map((entry, index) => bone(entry, index));
+    } else if (composed) {
+      body = config.items!.map((entry, index) => item(entry, index));
+    } else {
+      body = lines(config);
+    }
     const content = (
       <>
         {body}

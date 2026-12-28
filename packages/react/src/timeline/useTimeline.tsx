@@ -57,14 +57,24 @@ export function useTimeline(input: TimelineConfig): TimelineComponent {
   const shownTime = (t: string) => {
     if (!ISO.test(t)) return t;
     const date = new Date(t.length > 10 ? `${t.slice(0, 16)}Z` : `${t}T00:00Z`);
-    return Number.isNaN(date.getTime()) ? t : (t.length > 10 ? fmt.time : fmt.day).format(date);
+    const formatter = t.length > 10 ? fmt.time : fmt.day;
+    return Number.isNaN(date.getTime()) ? t : (formatter).format(date);
   };
 
   // Shown order, each with its place in `items`.
   const order = items.map((_, i) => i);
   if (config.reverse) order.reverse();
   const newest = items.length - 1;
-  const statusOf = (at: number): TimelineStatus | undefined => items[at].status ?? (config.pending ? (at === newest ? 'current' : 'complete') : undefined);
+  const statusOf = (at: number): TimelineStatus | undefined => {
+    const pendingStatus = () => {
+      if (config.pending) {
+        if (at === newest) return 'current' as const;
+        return 'complete' as const;
+      }
+      return undefined;
+    };
+    return items[at].status ?? (pendingStatus());
+  };
   const isOpen = (at: number) => items[at].open ?? opened.has(at);
   const contextOf = (i: number): TimelineItemContext => {
     const at = order[i];
@@ -123,13 +133,44 @@ export function useTimeline(input: TimelineConfig): TimelineComponent {
     const events = order.map((at, i) => {
       const item = contextOf(i);
       const { status } = item;
-      const time = item.time ? slot('time', shownTime(item.time), 'time', ISO.test(item.time) ? { dateTime: item.time } : {}) : null;
+      const timeProps = item.time && ISO.test(item.time) ? { dateTime: item.time } : {};
+      const time = item.time ? slot('time', shownTime(item.time), 'time', timeProps) : null;
       // The marker: your own content, else the icon, else a mark for the status (icon and card variants).
-      const own = item.marker !== undefined ? (typeof item.marker === 'function' ? item.marker(item) : item.marker) : config.marker?.(item);
+      let own;
+      if (item.marker !== undefined) {
+        if (typeof item.marker === 'function') {
+          own = item.marker(item);
+        } else {
+          own = item.marker;
+        }
+      } else {
+        own = config.marker?.(item);
+      }
       const custom = own !== undefined && own !== null;
-      const glyph = custom ? own : state.variant === 'dot' ? null : (item.icon ?? (status === 'complete' ? CHECK_ICON : status === 'error' ? ALERT_ICON : null));
+      let glyph;
+      if (custom) {
+        glyph = own;
+      } else if (state.variant === 'dot') {
+        glyph = null;
+      } else {
+        const statusIcon = () => {
+          if (status === 'complete') return CHECK_ICON;
+          if (status === 'error') return ALERT_ICON;
+          return null;
+        };
+        glyph = item.icon ?? (statusIcon());
+      }
       // The line to the next event shown takes the state of the earlier of the two in time.
-      const earlier = i < order.length - 1 ? (config.reverse ? order[i + 1] : at) : -1;
+      let earlier;
+      if (i < order.length - 1) {
+        if (config.reverse) {
+          earlier = order[i + 1];
+        } else {
+          earlier = at;
+        }
+      } else {
+        earlier = -1;
+      }
       const collapsible = !!config.collapsible && item.content != null;
       const interactive = collapsible || !!config.onItemClick;
       const contentId = `${base}-content-${at}`;
@@ -161,7 +202,17 @@ export function useTimeline(input: TimelineConfig): TimelineComponent {
             }
           : {},
       );
-      const oppositeContent = timePlacement === 'opposite' ? (time || item.opposite != null ? <>{time}{item.opposite}</> : null) : item.opposite;
+      let oppositeContent;
+      if (timePlacement === 'opposite') {
+        if (time || item.opposite != null) {
+          oppositeContent = <>{time}{item.opposite}</>;
+        } else {
+          oppositeContent = null;
+        }
+      } else {
+        oppositeContent = item.opposite;
+      }
+      const contentProps = collapsible ? { id: contentId, hidden: !item.open || undefined } : {};
       return (
         <React.Fragment key={at}>
           {slot(
@@ -178,7 +229,7 @@ export function useTimeline(input: TimelineConfig): TimelineComponent {
                   {/* Only a status you set is read: one from `pending` is already `aria-current`. */}
                   {status && items[at].status ? <span style={VISUALLY_HIDDEN}>{`, ${config.labels?.status?.[status] ?? SPOKEN[status]}`}</span> : null}
                   {item.description != null ? slot('description', item.description, 'span') : null}
-                  {item.content != null ? slot('content', item.content, 'div', collapsible ? { id: contentId, hidden: !item.open || undefined } : {}) : null}
+                  {item.content != null ? slot('content', item.content, 'div', contentProps) : null}
                   {timePlacement === 'below' ? time : null}
                 </>,
                 'div',

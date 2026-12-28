@@ -3,12 +3,12 @@
  * rendering and time zones, compared as strings.
  */
 
-export type IsoDate = string;
+export type IsoDate = ReturnType<typeof isoDate>;
 
 const pad = (n: number, w = 2) => String(n).padStart(w, '0');
 
 /** "2026-11-08" from a year, month (1-12) and day; out-of-range parts roll over. */
-export function isoDate(year: number, month: number, day: number): IsoDate {
+export function isoDate(year: number, month: number, day: number): string {
   const d = new Date(Date.UTC(year, month - 1, day));
   return `${pad(d.getUTCFullYear(), 4)}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 }
@@ -79,7 +79,13 @@ export function localeWeekStart(locale?: string): number {
     const info = loc.getWeekInfo?.() ?? loc.weekInfo;
     if (info?.firstDay) return info.firstDay % 7;
     const region = loc.maximize().region ?? '';
-    return SUNDAY.has(region) ? 0 : SATURDAY.has(region) ? 6 : 1;
+    if (SUNDAY.has(region)) {
+      return 0;
+    }
+    if (SATURDAY.has(region)) {
+      return 6;
+    }
+    return 1;
   } catch {
     return 1;
   }
@@ -95,7 +101,7 @@ export function dateAllowed(date: IsoDate, min?: IsoDate, max?: IsoDate, disable
 /** A range from two picks, in order. */
 /** A day ruled out by data: a listed day, a listed span, or its weekday (0 Sunday … 6 Saturday). */
 export function dateBlocked(date: IsoDate, dates?: ReadonlyArray<IsoDate | { start: IsoDate; end: IsoDate }>, weekdays?: readonly number[]): boolean {
-  if (weekdays && weekdays.length && weekdays.includes(weekday(date))) return true;
+  if (weekdays?.includes(weekday(date))) return true;
   if (!dates) return false;
   for (const d of dates) if (typeof d === 'string' ? d === date : date >= d.start && date <= d.end) return true;
   return false;

@@ -12,6 +12,6 @@ export function inactiveSeparatorOptions(config: SeparatorAppearanceInput): Reco
   const labelled = config.label != null && config.label !== false && config.label !== '';
   if (!labelled) out.labelPosition = 'only used with a `label`.';
   else out.decorative = 'a labelled separator is read as its text; its lines are always decorative.';
-  if (config.dimensions && config.dimensions.thickness != null) out.thickness = '`dimensions.thickness` sets an exact weight.';
+  if (config.dimensions?.thickness != null) out.thickness = '`dimensions.thickness` sets an exact weight.';
   return out;
 }

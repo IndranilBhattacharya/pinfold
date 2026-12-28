@@ -30,7 +30,14 @@ export function usePagination(input: PaginationConfig): PaginationComponent {
   const [pageSize, setPageSize] = useControllableState<number>({ value: config.pageSize, defaultValue: config.defaultPageSize ?? config.pageSizes?.[0] ?? 10 });
   const size = Math.max(1, Math.floor(pageSize) || 1);
   const known = config.count !== undefined || config.total !== undefined;
-  const count = config.count !== undefined ? Math.max(0, Math.floor(config.count)) : config.total !== undefined ? pageCount(config.total, size) : undefined;
+  let count;
+  if (config.count !== undefined) {
+    count = Math.max(0, Math.floor(config.count));
+  } else if (config.total !== undefined) {
+    count = pageCount(config.total, size);
+  } else {
+    count = undefined;
+  }
   const clamp = (p: number) => Math.min(Math.max(1, Math.round(p) || 1), count === undefined ? Infinity : Math.max(1, count));
   const [raw, setRaw] = useControllableState<number>({ value: config.page, defaultValue: config.defaultPage ?? 1 });
   const page = clamp(raw);
@@ -129,31 +136,40 @@ export function usePagination(input: PaginationConfig): PaginationComponent {
         {child}
       </li>
     );
-    const summary = labels.info
-      ? labels.info({ from, to, total: config.total, page, count })
-      : config.total !== undefined
-        ? `${from}–${to} of ${config.total}`
-        : count !== undefined
-          ? `Page ${page} of ${count}`
-          : `Page ${page}`;
+    let summary;
+    if (labels.info) {
+      summary = labels.info({ from, to, total: config.total, page, count });
+    } else if (config.total !== undefined) {
+      summary = `${from}–${to} of ${config.total}`;
+    } else if (count !== undefined) {
+      summary = `Page ${page} of ${count}`;
+    } else {
+      summary = `Page ${page}`;
+    }
     const controls = config.showControls !== false || simple;
     // Previous and next: a chevron, and the word with `showControlLabels`.
     const arrow = (text: string, flip: boolean) =>
-      config.showControlLabels ? (
-        flip ? (
+      {
+      if (config.showControlLabels) {
+        if (flip) {
+          return (
+            <>
+              {CHEVRON_ICON}
+              <span className={config.unstyled ? undefined : 'pinfold-pagination__word'}>{text}</span>
+            </>
+          );
+        }
+        return (
           <>
-            {CHEVRON_ICON}
-            <span className={config.unstyled ? undefined : 'pinfold-pagination__word'}>{text}</span>
-          </>
-        ) : (
-          <>
             <span className={config.unstyled ? undefined : 'pinfold-pagination__word'}>{text}</span>
             {CHEVRON_ICON}
           </>
-        )
-      ) : (
+        );
+      }
+      return (
         CHEVRON_ICON
       );
+    };
     const edges = known && !!config.showEdges && controls;
     const cells: React.ReactNode[] = [];
     if (pages) cells.push(<li key="cursor" aria-hidden="true" className={config.unstyled ? undefined : 'pinfold-pagination__cursor'} />);
@@ -181,7 +197,16 @@ export function usePagination(input: PaginationConfig): PaginationComponent {
       }
     } else if (!simple) {
       // Compact, or the total unknown: where you are, as text.
-      const shown = count === undefined ? (labels.page ? labels.page(page) : `Page ${page}`) : `${page} / ${count}`;
+      let shown;
+      if (count === undefined) {
+        if (labels.page) {
+          shown = labels.page(page);
+        } else {
+          shown = `Page ${page}`;
+        }
+      } else {
+        shown = `${page} / ${count}`;
+      }
       cells.push(
         li(
           'status',

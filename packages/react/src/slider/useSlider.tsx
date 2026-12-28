@@ -30,7 +30,7 @@ export function useSlider(input: SliderConfig): SliderComponent {
   // Snapping to marks: the marks are the only stops.
   const stops = config.snapToMarks && config.marks?.length ? config.marks.map((m) => m.value) : undefined;
   const initial = React.useRef<number[] | null>(null);
-  if (!initial.current) initial.current = sliderValues(config.defaultValue ?? [min], min, max, step, gap, stops);
+  initial.current ??= sliderValues(config.defaultValue ?? [min], min, max, step, gap, stops);
   const [raw, setRaw] = useControllableState<readonly number[]>({ value: config.value, defaultValue: initial.current });
   const values = sliderValues(raw.length ? raw.slice(0, 2) : [min], min, max, step, gap, stops);
   const range = values.length === 2;

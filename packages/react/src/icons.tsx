@@ -8,9 +8,9 @@ const PATHS: Record<string, string> = {
 };
 const INFO = 'M12 16v-5M12 8h.01';
 
-export function ToneIcon({ tone }: { tone: string }): React.ReactElement {
+export function ToneIcon({ tone }: Readonly<{ tone: string }>): React.ReactElement {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" focusable="false">
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" focusable="false">
       {tone === 'warning' ? <path d="M10.3 3.9 2.4 17.6A2 2 0 0 0 4.1 20.6h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /> : <circle cx="12" cy="12" r="9" />}
       <path d={PATHS[tone] ?? INFO} />
     </svg>
@@ -18,7 +18,7 @@ export function ToneIcon({ tone }: { tone: string }): React.ReactElement {
 }
 
 export const CLOSE_ICON = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" focusable="false">
+  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" focusable="false">
     <path d="M6 6l12 12M18 6 6 18" />
   </svg>
 );

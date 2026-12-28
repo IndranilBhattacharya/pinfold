@@ -55,7 +55,15 @@ export function useRating(input: RatingConfig): RatingComponent {
   /** The word for a value: its whole step's (3.5 reads as the fourth). */
   // A half value takes the word of the whole step it has reached (3.5 reads as 3); 0.5 as the first.
   const wordOf = (v: number) => (v > 0 ? config.valueLabels?.[Math.max(1, Math.floor(v)) - 1] : undefined);
-  const spoken = (v: number) => (config.getValueLabel ? config.getValueLabel(v) : wordOf(v) && v % 1 === 0 ? `${wordOf(v)}, ${v} star${v === 1 ? '' : 's'}` : `${v} star${v === 1 ? '' : 's'}`);
+  const spoken = (v: number) => {
+    if (config.getValueLabel) {
+      return config.getValueLabel(v);
+    }
+    if (wordOf(v) && v % 1 === 0) {
+      return `${wordOf(v)}, ${v} star${v === 1 ? '' : 's'}`;
+    }
+    return `${v} star${v === 1 ? '' : 's'}`;
+  };
   const choose = (v: number) => {
     if (readOnly || disabled) return;
     const next = v === value && config.clearable !== false ? 0 : v;
@@ -95,6 +103,11 @@ export function useRating(input: RatingConfig): RatingComponent {
       const symbol: RatingSymbolContext = { index: i, value: i + 1, fill: f, previewing: hover !== null, label: config.valueLabels?.[i] };
       const full = draw(config.icon, symbol) ?? STAR;
       const empty = draw(config.emptyIcon, symbol) ?? full;
+      const clipPath = () => {
+        if (f === 1) return 'none' as const;
+        if (f === 0.5) return 'inset(0 50% 0 0)' as const;
+        return 'inset(0 100% 0 0)' as const;
+      };
       return (
         <React.Fragment key={i}>
           {slot(
@@ -103,7 +116,7 @@ export function useRating(input: RatingConfig): RatingComponent {
               <span className={cls('pinfold-rating__empty')} data-own={config.emptyIcon !== undefined ? '' : undefined}>
                 {empty}
               </span>
-              <span className={cls('pinfold-rating__full')} style={{ clipPath: f === 1 ? 'none' : f === 0.5 ? 'inset(0 50% 0 0)' : 'inset(0 100% 0 0)' }}>
+              <span className={cls('pinfold-rating__full')} style={{ clipPath: clipPath() }}>
                 {full}
               </span>
             </>,
@@ -134,6 +147,7 @@ export function useRating(input: RatingConfig): RatingComponent {
             {spoken(v)}
           </label>
         ));
+    const displayValue = value % 1 ? value.toFixed(1) : value;
     const content = (
       <>
         {slot('label', config.label, 'span', { id: labelId, ...(config.hideLabel ? { style: VISUALLY_HIDDEN } : {}) })}
@@ -160,7 +174,7 @@ export function useRating(input: RatingConfig): RatingComponent {
                 },
               },
         )}
-        {config.showValue ? slot('value', `${value % 1 ? value.toFixed(1) : value}`, 'span', { 'aria-hidden': true }) : null}
+        {config.showValue ? slot('value', `${displayValue}`, 'span', { 'aria-hidden': true }) : null}
         {/* The word for the value under the pointer, else the chosen one; the radios already speak it. */}
         {config.valueLabels?.length ? slot('hint', wordOf(shown) ?? '', 'span', { 'aria-hidden': true, 'data-preview': dataAttr(hover !== null) }) : null}
       </>

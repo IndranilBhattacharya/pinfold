@@ -17,11 +17,17 @@ export function inactiveAlertOptions(config: AlertAppearanceInput): Record<strin
   if (config.icon === false || config.icon === null) {
     for (const key of ['icons', 'iconPlacement', 'iconAlign', 'iconVariant']) out[key] = '`icon: false` removes the icon.';
   } else if (config.iconPlacement === 'top') out.iconAlign = 'only used when the icon sits at the start or the end.';
-  if (!config.actions || !config.actions.length) out.actionsPlacement = 'only used with `actions`.';
+  if (!config.actions?.length) out.actionsPlacement = 'only used with `actions`.';
   return out;
 }
 
 /** The ARIA role for a live setting: `polite` is a status, `assertive` an alert, `off` no role. */
 export function alertRole(live: string | undefined): 'status' | 'alert' | undefined {
-  return live === 'assertive' ? 'alert' : live === 'polite' ? 'status' : undefined;
+  if (live === 'assertive') {
+    return 'alert';
+  }
+  if (live === 'polite') {
+    return 'status';
+  }
+  return undefined;
 }

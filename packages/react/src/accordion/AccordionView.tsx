@@ -209,7 +209,7 @@ export function renderHeader(
   );
 }
 
-function TriggerContent({ ctx, item }: { ctx: ViewContext; item: AccordionItemState }) {
+function TriggerContent({ ctx, item }: Readonly<{ ctx: ViewContext; item: AccordionItemState }>) {
   const { title, description, badge, header } = item.config;
 
   // A custom header replaces everything but the indicator; it gets the row's state and `toggle`.
@@ -314,7 +314,7 @@ function Indicator({
   const glyph = GLYPHS[(indicator as 'chevron') ?? 'chevron'] ?? GLYPHS.chevron;
   return (
     <span {...props}>
-      <svg viewBox="0 0 16 16" width="1em" height="1em" fill="none" focusable="false">
+      <svg aria-hidden="true" viewBox="0 0 16 16" width="1em" height="1em" fill="none" focusable="false">
         <g stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
           {glyph}
         </g>

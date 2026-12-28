@@ -12,6 +12,12 @@ updates:
       # The declaration build (tsup, rollup-plugin-dts) needs the TypeScript 6 compiler API.
       - dependency-name: typescript
         update-types: ['version-update:semver-major']
+  - package-ecosystem: npm
+    directory: /.github/canary
+    schedule: { interval: weekly }
+    groups:
+      react-canary:
+        patterns: ['react', 'react-dom', 'scheduler']
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }

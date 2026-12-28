@@ -25,7 +25,7 @@ import type { ButtonConfig } from '../button/types';
 import type { CardApi, CardComponent, CardConfig, CardRootProps, CardSlot, CardState } from './types';
 
 const filled = (node: unknown) => node != null && node !== false && node !== '';
-const LEVELS = [2, 3, 4, 5, 6];
+const LEVELS = new Set([2, 3, 4, 5, 6]);
 const ratio = (value: string | number | undefined) => (value === undefined || value === '' ? undefined : String(value));
 
 /**
@@ -130,7 +130,7 @@ export function useCard(input: CardConfig = {}): CardComponent {
       'root',
       getRootProps(mergeProps({ className: config.unstyled ? config.className : cn('pinfold pinfold-card', config.className), style: hasVars || config.style ? { ...vars, ...config.style } : undefined }, rest as PropsBag)),
     );
-    const level = LEVELS.indexOf(Number(config.headingLevel)) === -1 ? 3 : Number(config.headingLevel);
+    const level = !LEVELS.has(Number(config.headingLevel)) ? 3 : Number(config.headingLevel);
     const titleText = resolveNode(config.title, state) as React.ReactNode;
     const description = resolveNode(config.description, state) as React.ReactNode;
     const hasTitle = filled(titleText);
@@ -199,7 +199,16 @@ export function useCard(input: CardConfig = {}): CardComponent {
     const bar = (width: string, key?: number) => <span key={key} className={cls('pinfold-card__bar')} style={{ inlineSize: width }} />;
     const media = (() => {
       if (!hasMedia) return null;
-      const node = loading ? null : filled(config.media) ? (resolveNode(config.media, state) as React.ReactNode) : config.image ? slot('image', null, 'img', { src: config.image.src, alt: config.image.alt ?? '', loading: 'lazy', decoding: 'async' }) : null;
+      let node;
+      if (loading) {
+        node = null;
+      } else if (filled(config.media)) {
+        node = resolveNode(config.media, state) as React.ReactNode;
+      } else if (config.image) {
+        node = slot('image', null, 'img', { src: config.image.src, alt: config.image.alt ?? '', loading: 'lazy', decoding: 'async' });
+      } else {
+        node = null;
+      }
       return slot('media', node, 'div', { 'data-placeholder': dataAttr(loading) });
     })();
 
@@ -207,23 +216,28 @@ export function useCard(input: CardConfig = {}): CardComponent {
     const subtitle = filled(config.subtitle) ? slot('subtitle', config.subtitle, 'div') : null;
     const heading = hasTitle ? slot('title', title, `h${level}`, { id: titleId }) : null;
     const hasHeader = filled(config.avatar) || filled(config.headerAction) || !!eyebrow || !!subtitle || hasTitle;
-    const header = loading
-      ? slot('placeholder', [bar('35%', 0), bar('70%', 1), bar('50%', 2)], 'div', { 'aria-hidden': true })
-      : hasHeader
-        ? slot(
-            'header',
-            <>
-              {filled(config.avatar) ? slot('avatar', config.avatar, 'div') : null}
-              <div className={cls('pinfold-card__heading')}>
-                {eyebrow}
-                {heading}
-                {subtitle}
-              </div>
-              {filled(config.headerAction) ? slot('headerAction', config.headerAction, 'div') : null}
-            </>,
-            'div',
-          )
-        : null;
+    const renderMedia = () => {
+      if (loading) {
+        return slot('placeholder', [bar('35%', 0), bar('70%', 1), bar('50%', 2)], 'div', { 'aria-hidden': true });
+      }
+      if (hasHeader) {
+        return slot(
+          'header',
+          <>
+            {filled(config.avatar) ? slot('avatar', config.avatar, 'div') : null}
+            <div className={cls('pinfold-card__heading')}>
+              {eyebrow}
+              {heading}
+              {subtitle}
+            </div>
+            {filled(config.headerAction) ? slot('headerAction', config.headerAction, 'div') : null}
+          </>,
+          'div',
+        );
+      }
+      return null;
+    };
+    const header = renderMedia();
     const content = config.content ?? children;
     const hasFooter = filled(config.footer) || actions.length > 0;
 
@@ -238,7 +252,7 @@ export function useCard(input: CardConfig = {}): CardComponent {
               'footer',
               <>
                 {filled(config.footer) ? <div className={cls('pinfold-card__note')}>{config.footer}</div> : null}
-                {actions.length ? slot('actions', actions.map(button), 'div') : null}
+                {actions.length ? slot('actions', actions.map((entry, index) => button(entry, index)), 'div') : null}
               </>,
               'div',
             )

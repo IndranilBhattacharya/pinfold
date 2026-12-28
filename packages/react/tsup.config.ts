@@ -26,9 +26,11 @@ const keepClientExternal = (ext: string): Plugin => ({
 /** tsup's ESM-to-CJS pass for split chunks drops the banner; put it back on every client .cjs file. */
 function directiveOnClientCjs() {
   const walk = (dir: string): string[] =>
-    readdirSync(join('dist', dir), { withFileTypes: true }).flatMap((e) =>
-      e.isDirectory() ? walk(join(dir, e.name)) : e.name.endsWith('.cjs') ? [join(dir, e.name)] : [],
-    );
+    readdirSync(join('dist', dir), { withFileTypes: true }).flatMap((e) => {
+      const path = join(dir, e.name);
+      if (e.isDirectory()) return walk(path);
+      return e.name.endsWith('.cjs') ? [path] : [];
+    });
   for (const file of walk('')) {
     if (basename(file) === 'index.cjs') continue; // barrels stay server-safe
     const code = readFileSync(join('dist', file), 'utf8');
@@ -50,7 +52,7 @@ function coreModules() {
   const symbol = checker.getSymbolAtLocation(program.getSourceFile(entry)!)!;
   const files = new Map<string, string>();
   for (const exported of checker.getExportsOfModule(symbol)) {
-    const target = exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
+    const target = (exported.flags & ts.SymbolFlags.Alias) !== 0 ? checker.getAliasedSymbol(exported) : exported;
     const file = target.declarations?.[0]?.getSourceFile();
     if (file) files.set(exported.name, './' + basename(file.fileName));
   }
@@ -98,6 +100,7 @@ const shared: Options = {
   noExternal: [/^@pinfold\/core$/],
   esbuildOptions(options, { format }) {
     if (format === 'cjs') commonJS.add(options);
+    else options.minifyWhitespace = true;
   },
   esbuildPlugins: [resolveCore],
 };
@@ -164,7 +167,10 @@ export default defineConfig([
     // Rollup's tree-shaking pass strips module directives; esbuild's own tree-shaking keeps the banner.
     treeshake: false,
     banner: { js: "'use client';" },
-    onSuccess: () => Promise.resolve(directiveOnClientCjs()),
+    onSuccess: () => {
+      directiveOnClientCjs();
+      return Promise.resolve();
+    },
   },
   ...(['esm', 'cjs'] as const).map(
     (format): Options => ({
