@@ -43,6 +43,11 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    coverage: {
+      enabled: process.env.PINFOLD_COVERAGE === 'true',
+      provider: 'v8',
+      reporter: ['text-summary', 'lcovonly'],
+    },
     globals: true,
     setupFiles: ['./vitest.setup.ts'],
     // The suite runs every file in parallel; on a busy machine jsdom start-up and dynamic imports
