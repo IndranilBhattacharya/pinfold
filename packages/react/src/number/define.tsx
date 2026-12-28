@@ -1,10 +1,10 @@
 import * as React from 'react';
-import { mergeConfig } from '../preset';
+import { mergeConfig, type FieldPresetProps } from '../preset';
 import { NumberField } from './client';
 import type { NumberFieldConfig, NumberFieldTagProps } from './types';
 
 /** Props of a preset: any part of the config, plus element attributes.  */
-export type NumberFieldPresetProps<P> = NumberFieldTagProps;
+export type NumberFieldPresetProps<P> = FieldPresetProps<NumberFieldTagProps, P>;
 
 /** What `defineNumberField` returns: a component with the preset baked in. */
 export type DefinedNumberField<P extends Partial<NumberFieldConfig> = Partial<NumberFieldConfig>> = ((props: NumberFieldPresetProps<P>) => React.ReactElement) & { config: P; displayName?: string };

@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { toText, type GridColumnType, type GridFilter, type GridFilterOp, type PinfoldTone } from '@pinfold/core';
+import { useEvent, useIsomorphicLayoutEffect } from '../hooks';
 import { CheckMark } from '../checkmark';
 import { SubInput, SubSelect } from '../subcontrols';
 
@@ -21,17 +22,19 @@ type PausedInputProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value
 export function PausedInput({ value, onCommit, delay = 180, type, placeholder, className, tone, startContent, 'aria-label': ariaLabel, onKeyDown, ...rest }: PausedInputProps) {
   const [text, setText] = React.useState(value);
   const timer = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const report = useEvent(onCommit);
   const last = React.useRef(value);
   // A new value from outside (cleared filters) replaces what is shown.
   if (value !== last.current) {
     last.current = value;
     if (value !== text) setText(value);
   }
-  React.useEffect(() => () => clearTimeout(timer.current), []);
+  // An external reset must cancel a pending edit before the old timer fires.
+  useIsomorphicLayoutEffect(() => () => clearTimeout(timer.current), [value]);
   const commit = (v: string) => {
     clearTimeout(timer.current);
     last.current = v;
-    onCommit(v);
+    report(v);
   };
   return (
     <SubInput

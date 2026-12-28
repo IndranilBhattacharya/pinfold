@@ -1,10 +1,10 @@
 import * as React from 'react';
-import { mergeConfig } from '../preset';
+import { mergeConfig, type FieldPresetProps } from '../preset';
 import { Input } from './client';
 import type { InputConfig, InputTagProps } from './types';
 
 /** Props of a preset: any part of the config, plus element attributes.  */
-export type InputPresetProps<P> = InputTagProps;
+export type InputPresetProps<P> = FieldPresetProps<InputTagProps, P>;
 
 /** What `defineInput` returns: a component with the preset baked in. */
 export type DefinedInput<P extends Partial<InputConfig> = Partial<InputConfig>> = ((props: InputPresetProps<P>) => React.ReactElement) & { config: P; displayName?: string };

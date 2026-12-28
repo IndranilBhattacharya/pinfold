@@ -46,6 +46,18 @@ describe('Native submissions', () => {
     expect((screen.getByRole('textbox') as HTMLInputElement).validationMessage).toBe('Missing');
   });
 
+  it('preserves native registration constraints and excludes disabled controls from FormData', () => {
+    const registration = { name: 'code', required: true, pattern: '[0-9]+', minLength: 2, maxLength: 4, onChange: vi.fn() };
+    const { container } = render(<form><Input label="Code" {...bindInput(registration)} />
+      <Input label="Hidden" {...bindInput({ name: 'other', disabled: true, onChange: vi.fn() })} /></form>);
+    const form = container.querySelector('form')!;
+    const code = form.elements.namedItem('code') as HTMLInputElement;
+    expect(code.required).toBe(true);
+    expect(code.pattern).toBe('[0-9]+');
+    expect([code.minLength, code.maxLength]).toEqual([2, 4]);
+    expect(new FormData(form).has('other')).toBe(false);
+  });
+
   it('forwards native events including clear to bound fields', () => {
     const seen: string[] = [];
     render(<Input label="Email" clearable {...bindInput({ name: 'email', onChange: e => seen.push(e.target.name + '=' + e.target.value) })} />);

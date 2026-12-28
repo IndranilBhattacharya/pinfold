@@ -34,3 +34,13 @@ Use the [Input adapter](components/input.md#formik-and-react-hook-form) for Form
 ```
 
 Replace arrays immutably. Keep query keys scoped to the current dataset and pass a matching string cacheKey for remote Combobox or Table loaders.
+
+## Forms and queries
+
+[Live Formik, React Hook Form and TanStack Query examples](https://pinfold.indranildev.in/docs/integrations). Each example includes its imports and setup. Install only the library your app uses. Pinfold has no runtime dependency on these packages.
+
+- Formik 2 and React Hook Form 7 use event handlers for text inputs. Pass getFieldProps or register through bindInput. Keep controlled strings initialized to an empty string.
+- For controls that report values directly, use setFieldValue or Controller. Use checked for a boolean, null for an empty single choice and an array for multiple selections. Connect blur and focus to the interactive element when the form requires them.
+- TanStack Query 5 can supply rows or items. Include the dataset and active search, sort and page in the key. Forward the abort signal to fetch. Keep a single cache owner for each list.
+
+Field presets can supply labels and items once. Parameters missing from the preset remain required when rendering the field.

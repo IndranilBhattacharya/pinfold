@@ -206,3 +206,9 @@ Keep `dataSource.getRows` stable between parent renders. To change the dataset w
 Shift selection follows the visible order on a local page, including expanded groups. Give rows stable keys. A pending edit may finish after a new edit starts. Persist changes in your data store even if the user has moved to another cell.
 
 Virtualization limits rendered rows. For million-row searches and sorts, pass a block source that delegates queries to a server or worker.
+
+## Integration notes
+
+For server pages, supply the current rows, total, page and onPageChange. For a large in-memory dataset, a Web Worker can implement dataSource.getRows and return just the requested block and filtered rowCount. Ignore stale replies using the request signal. The live Table guide includes both worker files. Pointer cancellation discards a row drag.
+
+[Live Formik, React Hook Form and TanStack Query examples](https://pinfold.indranildev.in/docs/integrations).

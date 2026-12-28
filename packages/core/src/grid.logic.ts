@@ -17,7 +17,11 @@ export function getPath(row: unknown, path: string): unknown {
   const direct = (row as Record<string, unknown>)[path];
   if (direct !== undefined || !path.includes('.')) return direct;
   let parts = paths.get(path);
-  if (!parts) paths.set(path, (parts = path.split('.')));
+  if (!parts) {
+    parts = path.split('.');
+    if (paths.size >= 512) paths.clear();
+    paths.set(path, parts);
+  }
   let v: unknown = row;
   for (const p of parts) {
     if (v == null) return undefined;
@@ -124,7 +128,9 @@ export function filterIsBlank(f: GridFilter): boolean {
 
 /** The predicate for one filter over one value. `type` says how to compare. */
 export function filterMatcher(f: GridFilter, type: GridColumnType): (value: unknown) => boolean {
-  const op = f.op ?? (Array.isArray(f.value) && type !== 'number' && type !== 'date' ? 'in' : type === 'text' ? 'contains' : 'equals');
+  const defaultOp = type === 'text' ? 'contains' : 'equals';
+  const many = Array.isArray(f.value) && type !== 'number' && type !== 'date';
+  const op = f.op ?? (many ? 'in' : defaultOp);
   if (op === 'empty') return empty;
   if (op === 'notEmpty') return (v) => !empty(v);
   if (type === 'number' || type === 'date') {
@@ -175,7 +181,11 @@ export function filterMatcher(f: GridFilter, type: GridColumnType): (value: unkn
   }
   if (op === 'in' || op === 'notIn') {
     const set = new Set((Array.isArray(f.value) ? f.value : [f.value]).map((x) => foldText(toText(x))));
-    const has = (v: unknown) => (empty(v) ? set.has('') : Array.isArray(v) ? v.some((x) => set.has(foldText(toText(x)))) : set.has(foldText(toText(v))));
+    const includes = (value: unknown) => set.has(foldText(toText(value)));
+    const has = (v: unknown) => {
+      if (empty(v)) return set.has('');
+      return Array.isArray(v) ? v.some(includes) : includes(v);
+    };
     return op === 'in' ? has : (v) => !has(v);
   }
   const q = foldText(toText(f.value));
@@ -273,7 +283,20 @@ export function filterRowIndices<T>(
 // Sorting
 
 const collator = typeof Intl !== 'undefined' ? new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }) : null;
-const compareText = (a: string, b: string) => (collator ? collator.compare(a, b) : a < b ? -1 : a > b ? 1 : 0);
+function compareText(a: string, b: string) {
+  if (collator) return collator.compare(a, b);
+  return Number(a > b) - Number(a < b);
+}
+
+function numericReader(type: GridColumnType) {
+  if (type === 'number') return toNumber;
+  if (type === 'date') return toTime;
+  return null;
+}
+
+function booleanKey(value: unknown) {
+  return empty(value) ? NaN : Number(Boolean(value));
+}
 
 /** One sort key as numbers, one per row position: empties become NaN (always last). */
 function sortKeys<T>(rows: readonly T[], indices: readonly number[], col: GridColumnRule<T> | undefined, key: string): Float64Array {
@@ -281,7 +304,7 @@ function sortKeys<T>(rows: readonly T[], indices: readonly number[], col: GridCo
   const type = col?.type ?? 'text';
   const keys = new Float64Array(rows.length).fill(NaN);
   if (type === 'number' || type === 'date' || type === 'boolean') {
-    const conv = type === 'number' ? toNumber : type === 'date' ? toTime : (v: unknown) => (empty(v) ? NaN : v ? 1 : 0);
+    const conv = numericReader(type) ?? booleanKey;
     for (const i of indices) keys[i] = conv(read(rows[i]));
     return keys;
   }
@@ -323,7 +346,7 @@ export function sortRowIndices<T>(rows: readonly T[], indices: readonly number[]
     return (a: number, b: number) => {
       const x = k[a];
       const y = k[b];
-      if (x !== x || y !== y) return x !== x && y !== y ? 0 : x !== x ? 1 : -1; // NaN last
+      if (Number.isNaN(x) || Number.isNaN(y)) return Number(Number.isNaN(x)) - Number(Number.isNaN(y));
       return (x - y) * sign;
     };
   });
@@ -348,7 +371,9 @@ export function sortRowIndices<T>(rows: readonly T[], indices: readonly number[]
  */
 export function nextSorts(current: readonly TableSort[], key: string, add = false, max = 4): TableSort[] {
   const at = current.findIndex((s) => s.key === key);
-  const cycled: TableSort | null = at < 0 ? { key, direction: 'ascending' } : current[at].direction === 'ascending' ? { key, direction: 'descending' } : null;
+  let cycled: TableSort | null = null;
+  if (at < 0) cycled = { key, direction: 'ascending' };
+  else if (current[at].direction === 'ascending') cycled = { key, direction: 'descending' };
   if (!add) return cycled ? [cycled] : [];
   const rest = current.filter((s) => s.key !== key);
   if (!cycled) return rest;
@@ -398,7 +423,10 @@ export function groupRowIndices<T>(rows: readonly T[], indices: readonly number[
     const value = read(rows[i]);
     const key = toText(value);
     let g = groups.get(key);
-    if (!g) groups.set(key, (g = { key, value, indices: [] }));
+    if (!g) {
+      g = { key, value, indices: [] };
+      groups.set(key, g);
+    }
     g.indices.push(i);
   }
   return [...groups.values()];
@@ -440,10 +468,10 @@ export function distinctValues<T>(
     if (Array.isArray(v) && v.length) for (const x of v) add(x, i);
     else add(v, i);
   }
-  const conv = type === 'number' ? toNumber : type === 'date' ? toTime : null;
+  const conv = numericReader(type);
   return [...seen.values()].sort((a, b) => {
-    if (a.key === '' || b.key === '') return a.key === b.key ? 0 : a.key === '' ? 1 : -1;
-    if (type === 'boolean') return a.value === b.value ? 0 : a.value ? -1 : 1;
+    if (a.key === '' || b.key === '') return Number(a.key === '') - Number(b.key === '');
+    if (type === 'boolean') return Number(Boolean(b.value)) - Number(Boolean(a.value));
     return conv ? conv(a.value) - conv(b.value) : compareText(a.key, b.key);
   });
 }
@@ -505,7 +533,12 @@ export function treeOrder(tree: Pick<GridTree<unknown>, 'parent'>, kept: readonl
     else kids.set(tree.parent[i], [i]);
   }
   // Rows that pass sort by their rank; ancestors kept only for a descendant keep their data order after them.
-  const order = (a: number, b: number) => (rank[a] === -1 || rank[b] === -1 ? (rank[a] === rank[b] ? a - b : rank[a] === -1 ? 1 : -1) : rank[a] - rank[b]);
+  const order = (a: number, b: number) => {
+    if (rank[a] === -1 && rank[b] === -1) return a - b;
+    if (rank[a] === -1) return 1;
+    if (rank[b] === -1) return -1;
+    return rank[a] - rank[b];
+  };
   const out: number[] = [];
   const emit = (parent: number) => {
     const list = kids.get(parent);
@@ -658,7 +691,10 @@ export function pinOffsets(widths: readonly number[], pins: ReadonlyArray<'start
 export function orderColumns<C extends { key: string }>(columns: readonly C[], order: readonly string[] | undefined, pins: Readonly<Record<string, 'start' | 'end' | undefined>>): C[] {
   const rank = new Map((order ?? []).map((k, i) => [k, i]));
   const sorted = [...columns].sort((a, b) => (rank.get(a.key) ?? Infinity) - (rank.get(b.key) ?? Infinity) || columns.indexOf(a) - columns.indexOf(b));
-  const zone = (c: C) => (pins[c.key] === 'start' ? 0 : pins[c.key] === 'end' ? 2 : 1);
+  const zone = (c: C) => {
+    if (pins[c.key] === 'start') return 0;
+    return pins[c.key] === 'end' ? 2 : 1;
+  };
   return sorted.sort((a, b) => zone(a) - zone(b));
 }
 

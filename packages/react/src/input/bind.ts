@@ -5,10 +5,19 @@ import type { InputConfig, InputElement } from './types';
 export function bindInput(field: {
   name: string;
   value?: string;
+  disabled?: boolean;
+  required?: boolean;
+  minLength?: number;
+  maxLength?: number;
+  pattern?: string;
   ref?: React.Ref<InputElement>;
   onChange: React.ChangeEventHandler<InputElement>;
   onBlur?: React.FocusEventHandler<InputElement>;
-}): Pick<InputConfig, 'name' | 'value' | 'slotProps'> {
+}): Pick<InputConfig, 'name' | 'value' | 'slotProps' | 'disabled' | 'required' | 'minLength' | 'maxLength' | 'pattern'> {
   const { name, value, ref, onChange, onBlur } = field;
-  return { name, value, slotProps: { input: { ref, onChange, ...(onBlur ? { onBlur } : {}) } } };
+  const constraints: Partial<InputConfig> = {};
+  for (const key of ['disabled', 'required', 'minLength', 'maxLength', 'pattern'] as const) {
+    if (field[key] !== undefined) Object.assign(constraints, { [key]: field[key] });
+  }
+  return { name, value, ...constraints, slotProps: { input: { ref, onChange, ...(onBlur ? { onBlur } : {}) } } };
 }

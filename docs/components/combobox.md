@@ -146,3 +146,9 @@ Inactive (`inactiveComboboxOptions`): `maxChips`, `selectedInList`, `chipsPlacem
 Set `cacheKey` to a string such as a team ID when the same query can refer to different results. Change it when switching sources, including with `useCombobox`. Without a key the tag follows the identity of `loadItems`, so keep that callback stable. Reset the controlled selection when its ID is no longer valid. An explicit `inputValue` controls the displayed text independently of the selection.
 
 Native reset restores uncontrolled defaults. A disabled field contributes no form entries. An empty required multiple selection blocks native submission.
+
+## Integration notes
+
+When a query client filters items, use filter="none" and update the query key from onSearch. Clearing a previously issued search sends the empty string immediately. Keep the selected value separate from the typed search.
+
+[Live Formik, React Hook Form and TanStack Query examples](https://pinfold.indranildev.in/docs/integrations).

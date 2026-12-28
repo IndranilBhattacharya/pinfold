@@ -1,10 +1,10 @@
 import * as React from 'react';
-import { mergeConfig } from '../preset';
+import { mergeConfig, type FieldPresetProps } from '../preset';
 import { Slider } from './client';
 import type { SliderConfig, SliderTagProps } from './types';
 
 /** Props of a preset: any part of the config, plus element attributes.  */
-export type SliderPresetProps<P> = SliderTagProps;
+export type SliderPresetProps<P> = FieldPresetProps<SliderTagProps, P>;
 
 /** What `defineSlider` returns: a component with the preset baked in. */
 export type DefinedSlider<P extends Partial<SliderConfig> = Partial<SliderConfig>> = ((props: SliderPresetProps<P>) => React.ReactElement) & { config: P; displayName?: string };

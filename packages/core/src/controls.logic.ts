@@ -2,7 +2,7 @@
 
 /** Where a value sits between min and max, 0 to 100. A collapsed range is 0. */
 export function sliderPercent(value: number, min: number, max: number): number {
-  if (!(max > min)) return 0;
+  if (max <= min || Number.isNaN(max - min)) return 0;
   return Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100));
 }
 

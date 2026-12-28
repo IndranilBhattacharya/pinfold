@@ -91,3 +91,7 @@ leaves fades toward the edge while its space closes, so the others glide into pl
 ## Deliberately excluded
 - Vertical swipes: the page scrolls on a vertical drag (`touch-action: pan-y`), so only a sideways
   swipe dismisses.
+
+## Integration notes
+
+A stack stays expanded while it contains keyboard focus or the pointer. Simultaneous dismissals share a layout pass. Keep the notification region mounted while items leave.

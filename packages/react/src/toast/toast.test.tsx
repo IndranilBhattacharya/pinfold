@@ -60,6 +60,19 @@ describe('Toast', () => {
     expect(shown(region)).not.toContain('Saved');
   });
 
+  it('discards a swipe when pointer capture is lost', () => {
+    const toasts = setup();
+    act(() => void toasts.show({ title: 'Keep me', duration: 0 }));
+    const el = screen.getByText('Keep me').closest('.pinfold-toast__item')!;
+    const start = { pointerId: 7, button: 0, clientX: 10 };
+    fireEvent.pointerDown(el, start);
+    fireEvent.pointerMove(el, { ...start, clientX: 250 });
+    fireEvent.lostPointerCapture(el, start);
+    fireEvent.pointerUp(el, start);
+    expect(el.hasAttribute('data-swiping')).toBe(false);
+    expect(shown(screen.getByRole('region'))).toContain('Keep me');
+  });
+
   it('a swipe toward the edge dismisses it; one against the edge springs back; swipe: false turns it off', () => {
     const onDismiss = vi.fn();
     const toasts = setup();
@@ -200,6 +213,19 @@ describe('Toast', () => {
     expect(region.textContent).toContain('FocusMe');
   });
 
+  it('keeps hovered notifications expanded after blur even with hover pause disabled', () => {
+    const toasts = setup({ pauseOnHover: false });
+    act(() => void toasts.show({ title: 'Hover' }));
+    const region = screen.getByRole('region');
+    const button = screen.getByRole('button', { name: 'Dismiss' });
+    fireEvent.pointerEnter(region);
+    act(() => button.focus());
+    act(() => button.blur());
+    expect(region.hasAttribute('data-expanded')).toBe(true);
+    fireEvent.pointerLeave(region);
+    expect(region.hasAttribute('data-expanded')).toBe(false);
+  });
+
   it('hover then focus then pointer leave stays paused until focus leaves', () => {
     const toasts = setup({ duration: 1000 });
     act(() => void toasts.show({ title: 'MultiPause' }));
@@ -210,6 +236,7 @@ describe('Toast', () => {
     fireEvent.pointerLeave(region);
     act(() => void vi.advanceTimersByTime(3000));
     expect(region.textContent).toContain('MultiPause');
+    expect(region.hasAttribute('data-expanded')).toBe(true);
     expect(region.hasAttribute('data-paused')).toBe(true);
 
     act(() => void dismissBtn.blur());

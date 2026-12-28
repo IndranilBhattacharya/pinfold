@@ -1,10 +1,10 @@
 import * as React from 'react';
-import { mergeConfig } from '../preset';
+import { mergeConfig, type FieldPresetProps } from '../preset';
 import { Toggle } from './client';
 import type { ToggleConfig, ToggleTagProps } from './types';
 
 /** Props of a preset: any part of the config, plus element attributes.  */
-export type TogglePresetProps<P> = ToggleTagProps;
+export type TogglePresetProps<P> = FieldPresetProps<ToggleTagProps, P>;
 
 /** What `defineToggle` returns: a component with the preset baked in. */
 export type DefinedToggle<P extends Partial<ToggleConfig> = Partial<ToggleConfig>> = ((props: TogglePresetProps<P>) => React.ReactElement) & { config: P; displayName?: string };

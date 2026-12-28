@@ -166,3 +166,9 @@ import { Input, bindInput } from '@pinfold/react/input'
 ```
 
 Supply string initial values. Synchronous validators run even on an untouched field at native submission. When a validator returns a promise, await the controller's `validate()` in your submit handler. Native submit cannot wait for promises.
+
+## Integration notes
+
+bindInput forwards name, value, native ref, change and blur handlers. It preserves disabled, required, pattern, minLength and maxLength when provided by the registration. Pass native rules explicitly if the form library only returns its own validation handlers.
+
+[Live Formik, React Hook Form and TanStack Query examples](https://pinfold.indranildev.in/docs/integrations).

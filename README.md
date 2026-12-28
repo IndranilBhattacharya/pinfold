@@ -2,7 +2,9 @@
   <img src="https://raw.githubusercontent.com/IndranilBhattacharya/pinfold/main/.github/assets/banner.png" alt="Pinfold: Configure once. Ship everywhere." width="100%" />
 </a>
 
-The typed React component library driven by a single config object. Fully accessible, endlessly themeable, zero friction.
+The typed React component library driven by a single config object. Explore the playground, then connect your form or query client.
+
+[Live Formik, React Hook Form and TanStack Query examples](https://pinfold.indranildev.in/docs/integrations).
 
 [![npm version](https://img.shields.io/npm/v/@pinfold/react?color=7c3aed&label=%40pinfold%2Freact)](https://www.npmjs.com/package/@pinfold/react)
 [![license](https://img.shields.io/npm/l/@pinfold/react?color=4f46e5)](LICENSE)

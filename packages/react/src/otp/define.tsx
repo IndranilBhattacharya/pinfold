@@ -1,10 +1,10 @@
 import * as React from 'react';
-import { mergeConfig } from '../preset';
+import { mergeConfig, type FieldPresetProps } from '../preset';
 import { Otp } from './client';
 import type { OtpConfig, OtpTagProps } from './types';
 
 /** Props of a preset: any part of the config, plus element attributes.  */
-export type OtpPresetProps<P> = OtpTagProps;
+export type OtpPresetProps<P> = FieldPresetProps<OtpTagProps, P>;
 
 /** What `defineOtp` returns: a component with the preset baked in. */
 export type DefinedOtp<P extends Partial<OtpConfig> = Partial<OtpConfig>> = ((props: OtpPresetProps<P>) => React.ReactElement) & { config: P; displayName?: string };

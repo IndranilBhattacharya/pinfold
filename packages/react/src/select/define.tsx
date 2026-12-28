@@ -1,10 +1,10 @@
 import * as React from 'react';
-import { mergeConfig } from '../preset';
+import { mergeConfig, type FieldPresetProps } from '../preset';
 import { Select } from './client';
 import type { SelectConfig, SelectTagProps } from './types';
 
 /** Props of a preset: any part of the config, plus element attributes.  */
-export type SelectPresetProps<P> = SelectTagProps;
+export type SelectPresetProps<P> = FieldPresetProps<SelectTagProps, P>;
 
 /** What `defineSelect` returns: a component with the preset baked in. */
 export type DefinedSelect<P extends Partial<SelectConfig> = Partial<SelectConfig>> = ((props: SelectPresetProps<P>) => React.ReactElement) & { config: P; displayName?: string };

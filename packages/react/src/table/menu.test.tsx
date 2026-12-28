@@ -243,15 +243,21 @@ describe('Table rows that move and take your props', () => {
     fireEvent.pointerDown(last, { button: 0, clientY: 100, pointerId: 1 });
     expect(row.hasAttribute('data-resizing')).toBe(true);
     act(() => {
-      last.dispatchEvent(new MouseEvent('pointermove', { clientY: 180 }));
+      fireEvent.pointerMove(last, { pointerId: 2, clientY: 140 });
+      fireEvent.pointerCancel(last, { pointerId: 2 });
+    });
+    expect(row.style.blockSize).toBe('');
+    expect(row.hasAttribute('data-resizing')).toBe(true);
+    act(() => {
+      fireEvent.pointerMove(last, { pointerId: 1, clientY: 180 });
     });
     expect(row.style.blockSize).toBe('80px');
     act(() => {
-      last.dispatchEvent(new MouseEvent('pointercancel'));
+      fireEvent.pointerCancel(last, { pointerId: 1 });
     });
     expect(row.hasAttribute('data-resizing')).toBe(false);
     act(() => {
-      last.dispatchEvent(new MouseEvent('pointermove', { clientY: 300 }));
+      fireEvent.pointerMove(last, { pointerId: 1, clientY: 300 });
     });
     expect(row.style.blockSize).toBe('80px');
     fireEvent.pointerLeave(last);

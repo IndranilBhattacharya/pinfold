@@ -330,17 +330,35 @@ async function open(options = {}) {
   const page = await browser.newPage({ viewport: { width: 900, height: 900 }, ...options });
   await page.setContent(html, { waitUntil: 'load' });
   await page.waitForSelector('[data-pinfold="accordion"]');
-  await page.waitForTimeout(400); // transitions settle; hidden="until-found" applied
+  await settle(page);
   // Floating elements hide while their anchor is off-screen: show the whole fixture at once, so
   // every open tooltip, popover and menu is checked.
   const height = await page.evaluate(() => document.documentElement.scrollHeight);
   await page.setViewportSize({ width: 900, height: Math.max(900, height) });
-  await page.waitForTimeout(200);
+  await settle(page);
   return page;
 }
 
 // 1. axe, light and dark.
 const axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
+async function settle(page) {
+  await page.evaluate(async () => {
+    const paint = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    await document.fonts.ready;
+    await paint();
+    await paint();
+    // Measure this change only. Live examples can start more transitions
+    // while the current palette or panel is settling.
+    const durations = document.getAnimations()
+      .filter((a) => a instanceof CSSTransition && a.playState === 'running')
+      .map((a) => a.effect.getComputedTiming().endTime)
+      .filter(Number.isFinite);
+    const duration = Math.max(0, ...durations);
+    if (duration) await new Promise((resolve) => setTimeout(resolve, duration));
+    await paint();
+  });
+}
+
 for (const scheme of ['light', 'dark']) {
   const page = await open({ colorScheme: scheme });
   await page.addScriptTag({ content: axeSource });
@@ -377,7 +395,7 @@ for (const scheme of ['light', 'dark']) {
   ];
   for (const palette of stress) {
     await page.evaluate((css) => { let s = document.getElementById('stress-theme'); if (!s) { s = document.createElement('style'); s.id = 'stress-theme'; document.head.append(s); } s.textContent = css; }, createTheme(palette).css);
-    await page.waitForTimeout(150);
+    await settle(page);
     const run = await page.evaluate(() => window.axe.run(document, { runOnly: { type: 'rule', values: ['color-contrast'] } }));
     const bad = run.violations.flatMap((v) => v.nodes.slice(0, 3).map((n) => `${n.target.join(' ')}: ${(n.any[0]?.message || '').slice(0, 90)}`));
     check(`your colours ${JSON.stringify(palette)}: text contrast, ${scheme} mode`, bad.length === 0, bad.join(' | ') || `${run.passes[0]?.nodes.length ?? 0} elements pass`);
@@ -441,7 +459,7 @@ for (const scheme of ['light', 'dark']) {
   check('A disabled row stays focusable and does not open', (await focused(2)) && (await expanded(2)) === 'false');
 
   // Tab from the last header must skip the closed panels' links.
-  await page.waitForTimeout(400);
+  await settle(page);
   await triggers.nth(1).focus();
   await page.keyboard.press('Tab');
   const landed = await page.evaluate(() => document.activeElement?.id ?? document.activeElement?.textContent);
@@ -453,7 +471,7 @@ for (const scheme of ['light', 'dark']) {
   // One row open, one shut, to see both.
   const first = page.locator('[aria-label="solid"] button[aria-controls]').first();
   if ((await first.getAttribute('aria-expanded')) !== 'true') await first.evaluate((b) => b.click());
-  await page.waitForTimeout(400);
+  await settle(page);
   const roles = await page.evaluate(() => {
     const all = [...document.querySelectorAll('[aria-label="solid"] button[aria-controls]')];
     const open = all.find((b) => b.getAttribute('aria-expanded') === 'true');

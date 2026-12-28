@@ -7,3 +7,4 @@ export { Input as default } from './client';
 export { defineInput, type DefinedInput, type InputPresetProps } from './define';
 export type { InputApi, InputComponent, InputConfig, InputRootProps, InputTagProps, InputSlot, InputState, InputType, InputVariant, InputElement, InputDimensions, InputContent } from './types';
 export type { FieldStatus, FieldValidateOutcome, FieldValidationResult, FieldMessages, FieldErrorState } from '../field';
+export type { FieldPresetProps } from '../preset';

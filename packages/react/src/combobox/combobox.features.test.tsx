@@ -7,6 +7,15 @@ import { Select } from '../select/Select';
 const cities = ['Amsterdam', 'Berlin', 'Copenhagen', 'Dublin', 'Edinburgh'];
 
 describe('Combobox: async rows, chosen rows in the list, chips under the field, long lists', () => {
+  it('restores the external list after clearing a remote search', async () => {
+    const onSearch = vi.fn();
+    render(<Combobox label="City" items={cities} clearable filter="none" debounce={1} onSearch={onSearch} />);
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'ber' } });
+    await vi.waitFor(() => expect(onSearch).toHaveBeenCalledWith('ber'));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(onSearch.mock.calls).toEqual([['ber'], ['']]);
+  });
+
   it('loadItems: waits for typing to pause, cancels stale requests, caches per query, labels survive new results', async () => {
     vi.useFakeTimers();
     const seen: string[] = [];

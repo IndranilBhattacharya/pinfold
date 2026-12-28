@@ -1,10 +1,10 @@
 import * as React from 'react';
-import { mergeConfig } from '../preset';
+import { mergeConfig, type FieldPresetProps } from '../preset';
 import { Checkbox } from './client';
 import type { CheckboxConfig, CheckboxTagProps } from './types';
 
 /** Props of a preset: any part of the config, plus element attributes.  */
-export type CheckboxPresetProps<P> = CheckboxTagProps;
+export type CheckboxPresetProps<P> = FieldPresetProps<CheckboxTagProps, P>;
 
 /** What `defineCheckbox` returns: a component with the preset baked in. */
 export type DefinedCheckbox<P extends Partial<CheckboxConfig> = Partial<CheckboxConfig>> = ((props: CheckboxPresetProps<P>) => React.ReactElement) & { config: P; displayName?: string };

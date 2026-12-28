@@ -36,19 +36,25 @@ import {
   type PropsBag,
   type TableSort,
 } from '@pinfold/core';
-import { useControllableState, useId, useIsomorphicLayoutEffect } from '../hooks';
+import { useControllableState, useEvent, useId, useIsomorphicLayoutEffect } from '../hooks';
 import { usePinfold } from '../provider';
 import { usePinfoldComponent } from '../component';
 import { mergeConfig } from '../preset';
 import { ITEM, renderSlot, slotProps } from '../slots';
 import { VISUALLY_HIDDEN } from '../a11y';
 import { Pagination } from '../pagination/Pagination';
+
 import { CellEditor, FilterControl, PausedInput } from './parts';
 import { CheckMark } from '../checkmark';
 import { SubSelect, type SubSelectProps } from '../subcontrols';
 import { ColumnMenu, ColumnsPanel, ICON } from './menu';
 import { useVirtualRows } from './virtual';
 import type { TableApi, TableCellContext, TableColumn, TableColumnState, TableComponent, TableConfig, TableItemContext, TableResolvedColumn, TableRootProps, TableRowContext, TableSlot, TableState } from './types';
+
+import { trackPointer } from '../trackPointer';
+
+const Pager = React.memo(Pagination);
+const PageSize = React.memo(SubSelect);
 
 type Row = Record<string, unknown>;
 type Col = TableResolvedColumn<Row>;
@@ -70,7 +76,10 @@ const SORT_BOTH = icon('m8 9 4-4 4 4M16 15l-4 4-4-4');
 const SORT_UP = icon('m6 15 6-6 6 6');
 const SORT_DOWN = icon('m6 9 6 6 6-6');
 const CHEVRON = icon('m9 6 6 6-6 6');
-const asSorts = (s: TableSort | readonly TableSort[] | null | undefined): readonly TableSort[] => (!s ? [] : Array.isArray(s) ? s : [s as TableSort]);
+function asSorts(s: TableSort | readonly TableSort[] | null | undefined): readonly TableSort[] {
+  if (!s) return [];
+  return Array.isArray(s) ? s : [s as TableSort];
+}
 const px = (w: number | string | undefined) => (typeof w === 'number' ? `${w}px` : w);
 
 /**
@@ -108,7 +117,8 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
   const tableRef = React.useRef<HTMLTableElement | null>(null);
   const headerBox = React.useRef<HTMLInputElement | null>(null);
 
-  const [sorts, setSortState] = useControllableState<readonly TableSort[]>({ value: config.sort === undefined ? undefined : asSorts(config.sort), defaultValue: asSorts(config.defaultSort) });
+  const controlledSort = React.useMemo(() => config.sort === undefined ? undefined : asSorts(config.sort), [config.sort]);
+  const [sorts, setSortState] = useControllableState<readonly TableSort[]>({ value: controlledSort, defaultValue: asSorts(config.defaultSort) });
   const [filters, setFiltersState] = useControllableState<readonly GridFilter[]>({ value: config.filters, defaultValue: config.defaultFilters ?? [] });
   const [search, setSearchState] = useControllableState<string>({ value: config.search, defaultValue: config.defaultSearch ?? '' });
   const [selected, setSelectedState] = useControllableState<readonly string[]>({ value: config.selected, defaultValue: config.defaultSelected ?? [] });
@@ -179,8 +189,10 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
   const blocks = React.useRef(new Map<number, readonly Row[]>());
   const pending = React.useRef(new Map<number, AbortController>());
   const [srcCount, setSrcCount] = React.useState(source?.rowCount ?? 0);
-  const query = JSON.stringify([sorts, filters, search]);
+  // Local filtering is already handled by the memoized row pipeline.
+  const query = source ? JSON.stringify([sorts, filters, search]) : null;
   React.useEffect(() => {
+    if (query === null && !pending.current.size && !blocks.current.size && !failedBlocks.current.size) return;
     for (const c of pending.current.values()) c.abort();
     pending.current.clear();
     blocks.current.clear();
@@ -263,8 +275,12 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
   );
   const ordered = React.useMemo(() => (source || config.manualSort || !sorts.length ? filtered : sortRowIndices(rows, filtered, sorts, rules)), [rows, source, config.manualSort, filtered, sorts, rules]);
   const virtual = !!(config.virtual || source);
-  const keyOf = (row: Row | undefined, i: number): string =>
-    !row ? `#${i}` : typeof config.rowKey === 'function' ? config.rowKey(row, i) : config.rowKey ? toText(getPath(row, config.rowKey)) : row.id !== undefined ? toText(row.id) : String(i);
+  const keyOf = (row: Row | undefined, i: number): string => {
+    if (!row) return '#' + i;
+    if (typeof config.rowKey === 'function') return config.rowKey(row, i);
+    if (config.rowKey) return toText(getPath(row, config.rowKey));
+    return row.id !== undefined ? toText(row.id) : String(i);
+  };
   const groupBy = source || tree ? null : groupKey;
   const groupCol = groupBy ? resolved.find((c) => c.key === groupBy) : undefined;
   const groupRead = groupCol?.read ?? (groupBy ? (r: Row) => getPath(r, groupBy) : null);
@@ -274,7 +290,7 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
   const shown = React.useMemo(
     () => (tree ? treeOrder(tree, ordered, (i) => expandedSet.has(keyOf(rows[i], i))) : ordered),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [tree, ordered, expandedSet, rows],
+    [tree, ordered, expandedSet, rows, config.rowKey],
   );
   // Grouped rows: every filtered row is grouped (the groups follow the sort), then the grouped list is paged.
   const grouped = React.useMemo(() => (groupRead && !source ? groupRowIndices(rows, ordered, groupRead) : null), [groupRead, source, rows, ordered]);
@@ -314,11 +330,13 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
     });
     return starts.length ? starts : [0];
   }, [paged, all, pageSize, collapsed]);
-  const pageCount = pageSize > 0 ? Math.max(1, config.total !== undefined ? Math.ceil(config.total / pageSize) : pageStarts.length) : 1;
+  const pages = config.total !== undefined && pageSize > 0 ? Math.ceil(config.total / pageSize) : pageStarts.length;
+  const pageCount = pageSize > 0 ? Math.max(1, pages) : 1;
   const current = Math.min(Math.max(1, page), pageCount);
   const entries = React.useMemo(() => paged ? all.slice(pageStarts[current - 1] ?? 0, pageStarts[current] ?? all.length) : all, [paged, all, pageStarts, current]);
   const onPage = paged ? entries.filter((e): e is Extract<Entry, { kind: 'row' }> => e.kind === 'row').map((e) => e.index) : shown;
-  const count = source ? srcCount : flat ? shown.length : entries.length;
+  const localCount = flat ? shown.length : entries.length;
+  const count = source ? srcCount : localCount;
   const entryAt = (i: number): Entry => {
     if (source) return { kind: 'remote', pos: i };
     if (flat) return { kind: 'row', index: shown[i], pos: i };
@@ -329,7 +347,10 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
     if (e.kind === 'remote') return blocks.current.get(Math.floor(e.pos / blockSize))?.[e.pos % blockSize];
     return rows[e.index];
   };
-  const keyOfEntry = (e: Entry) => (e.kind === 'group' ? `group:${e.group.key}` : e.kind === 'remote' ? keyOf(rowOf(e), e.pos) : keyOf(rows[e.index], e.index));
+  const keyOfEntry = (e: Entry) => {
+    if (e.kind === 'group') return 'group:' + e.group.key;
+    return e.kind === 'remote' ? keyOf(rowOf(e), e.pos) : keyOf(rows[e.index], e.index);
+  };
 
   // Heights and the virtual window
   const density = config.density ?? 'normal';
@@ -434,10 +455,17 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
     setCollapsed([]);
     setPage(1);
   };
-  const setPage = (p: number) => {
+  const setPage = useEvent((p: number) => {
     setPageState(p);
     if (p !== page) config.onPageChange?.(p);
-  };
+  });
+  const pageChoices = React.useMemo(() => config.pageSizes?.map((n) => ({ value: String(n), label: String(n) })), [config.pageSizes]);
+  const chooseSize = useEvent((value: string) => {
+    const n = Number(value);
+    setPicked({ size: n, from: config.pageSize });
+    config.onPageSizeChange?.(n);
+    setPage(1);
+  });
   const setColState = (next: TableColumnState) => {
     setColStateState(next);
     config.onColumnStateChange?.(next);
@@ -538,14 +566,7 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
     const startX = event.clientX;
     const startW = th.offsetWidth;
     const flip = ctx.dir === 'rtl' ? -1 : 1;
-    handle.setPointerCapture?.(event.pointerId);
-    const move = (e: PointerEvent) => resizeTo(c, startW + (e.clientX - startX) * flip, widths);
-    const up = () => {
-      handle.removeEventListener('pointermove', move);
-      handle.removeEventListener('pointerup', up);
-    };
-    handle.addEventListener('pointermove', move);
-    handle.addEventListener('pointerup', up);
+    trackPointer(event, (e) => resizeTo(c, startW + (e.clientX - startX) * flip, widths));
   };
   const reorder = (from: string, to: string, after: boolean) => {
     if (from === to) return;
@@ -572,8 +593,11 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
         const nf = new Intl.NumberFormat(undefined, opts as Intl.NumberFormatOptions);
         out.set(c.key, (v) => (v === null || v === undefined || v === '' || Number.isNaN(Number(v)) ? '' : nf.format(Number(v))));
       } else if (c.type === 'date') {
-        const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC', ...(opts as Intl.DateTimeFormatOptions) });
-        const at = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', ...(opts as Intl.DateTimeFormatOptions) });
+        const dates = opts as Intl.DateTimeFormatOptions | undefined;
+        const individual = dates && Object.keys(dates).some((key) =>
+          ['weekday', 'era', 'year', 'month', 'day', 'hour', 'minute', 'second', 'fractionalSecondDigits', 'dayPeriod', 'timeZoneName'].includes(key));
+        const day = new Intl.DateTimeFormat(undefined, { dateStyle: individual ? undefined : 'medium', timeZone: 'UTC', ...dates });
+        const at = new Intl.DateTimeFormat(undefined, { dateStyle: individual ? undefined : 'medium', timeStyle: individual ? undefined : 'short', ...dates });
         out.set(c.key, (v) => {
           if (v === null || v === undefined || v === '') return '';
           const d = v instanceof Date ? v : new Date(typeof v === 'string' && v.length === 10 ? v + 'T00:00:00Z' : (v as string | number));
@@ -611,6 +635,39 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
     const next = moveItem(rows as Row[], from, to);
     config.onRowReorder({ row: rows[from], rowKey: keyOf(rows[from], from), from, to, rows: next } as never);
     setAnnounce(`${toText(columns[0]?.read(rows[from]))}: ${to + 1} of ${rows.length}`);
+  };
+  const startRowResize = (event: React.PointerEvent<HTMLElement>, heightKey: string) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const tr = event.currentTarget.closest('tr');
+    if (!tr) return;
+    const y = event.clientY;
+    const height = tr.offsetHeight;
+    tr.setAttribute('data-resizing', '');
+    trackPointer(event, (e) => {
+      const size = Math.max(rowHeight * 0.75, Math.round(height + e.clientY - y));
+      setRowHeights((m) => ({ ...m, [heightKey]: size }));
+    }, () => tr.removeAttribute('data-resizing'));
+  };
+  const startRowDrag = (event: React.PointerEvent<HTMLElement>, index: number) => {
+    if (!orderIsData || event.button !== 0) return;
+    event.preventDefault();
+    const doc = event.currentTarget.ownerDocument;
+    let target: { over: number; after: boolean } | null = null;
+    trackPointer(event, (e) => {
+      const tr = doc.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('tr[data-index]');
+      if (!tr || !tableRef.current?.contains(tr)) return;
+      const box = tr.getBoundingClientRect();
+      target = { over: Number(tr.dataset.index), after: e.clientY > box.top + box.height / 2 };
+      setRowDrag({ from: index, ...target });
+    }, (commit) => {
+      setRowDrag(null);
+      if (!commit || !target) return;
+      const to = target.over + Number(target.after);
+      moveRow(index, index < to ? to - 1 : to);
+    });
+    setRowDrag({ from: index, over: index, after: false });
   };
   const cellCount = lead + columns.length;
   React.useEffect(() => {
@@ -1235,31 +1292,12 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
           onDoubleClick={(event) => {
             event.stopPropagation();
             setRowHeights((m) => {
-              const { [heightKey]: _, ...rest } = m;
+              const rest = { ...m };
+              delete rest[heightKey];
               return rest;
             });
           }}
-          onPointerDown={(event) => {
-            if (event.button !== 0) return;
-            event.preventDefault();
-            event.stopPropagation();
-            const handle = event.currentTarget as HTMLElement;
-            const tr = handle.closest('tr') as HTMLElement;
-            const startY = event.clientY;
-            const startH = tr.offsetHeight;
-            handle.setPointerCapture?.(event.pointerId);
-            tr.setAttribute('data-resizing', '');
-            const move = (ev: PointerEvent) => setRowHeights((m) => ({ ...m, [heightKey]: Math.max(rowHeight * 0.75, Math.round(startH + ev.clientY - startY)) }));
-            const up = () => {
-              tr.removeAttribute('data-resizing');
-              handle.removeEventListener('pointermove', move);
-              handle.removeEventListener('pointerup', up);
-              handle.removeEventListener('pointercancel', up);
-            };
-            handle.addEventListener('pointermove', move);
-            handle.addEventListener('pointerup', up);
-            handle.addEventListener('pointercancel', up);
-          }}
+          onPointerDown={(event) => startRowResize(event, heightKey)}
         />
       ) : null;
       const withResizer = (node: React.ReactNode) => (resizer ? <>{node}{resizer}</> : node);
@@ -1306,35 +1344,7 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
                         setFocus({ r: r + (event.key === 'ArrowDown' ? 1 : -1), c: leadAt('handle') });
                         moveFocus.current = true;
                       },
-                      onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
-                        if (!orderIsData || event.button !== 0) return;
-                        event.preventDefault();
-                        const handle = event.currentTarget;
-                        handle.setPointerCapture?.(event.pointerId);
-                        let target: { over: number; after: boolean } | null = null;
-                        const move = (ev: PointerEvent) => {
-                          // The row under the pointer, read from the document: no listener per row.
-                          const tr = (document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest<HTMLElement>('tr[data-index]');
-                          if (!tr || !tableRef.current?.contains(tr)) return;
-                          const box = tr.getBoundingClientRect();
-                          target = { over: Number(tr.dataset.index), after: ev.clientY > box.top + box.height / 2 };
-                          setRowDrag({ from: index, ...target });
-                        };
-                        const up = () => {
-                          handle.removeEventListener('pointermove', move);
-                          handle.removeEventListener('pointerup', up);
-                          handle.removeEventListener('pointercancel', up);
-                          setRowDrag(null);
-                          if (!target) return;
-                          let to = target.over + (target.after ? 1 : 0);
-                          if (index < to) to--;
-                          moveRow(index, to);
-                        };
-                        handle.addEventListener('pointermove', move);
-                        handle.addEventListener('pointerup', up);
-                        handle.addEventListener('pointercancel', up);
-                        setRowDrag({ from: index, over: index, after: false });
-                      },
+                      onPointerDown: (event: React.PointerEvent<HTMLElement>) => startRowDrag(event, index),
                     })
                   )),
                 ),
@@ -1515,22 +1525,17 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
                   slotProps(config, 'pageSize', {
                     label: L.pageSize ?? 'Rows per page',
                     value: String(pageSize),
-                    options: config.pageSizes.map((n) => ({ value: String(n), label: String(n) })),
-                    onChange: (value: string) => {
-                      const n = Number(value);
-                      setPicked({ size: n, from: config.pageSize });
-                      config.onPageSizeChange?.(n);
-                      setPage(1);
-                    },
+                    options: pageChoices,
+                    onChange: chooseSize,
                   }),
                   state,
                   null,
-                  (p) => <SubSelect {...(p as unknown as SubSelectProps)} tone={state.tone} className={cls('pinfold-table__pageSizeSelect')} />,
+                  (p) => <PageSize {...(p as unknown as SubSelectProps)} tone={state.tone} className={cls('pinfold-table__pageSizeSelect')} />,
                 )}
               </div>
             ) : null}
             {pageSize > 0 && !virtual && pageCount > 1 ? (
-              <Pagination
+              <Pager
                 count={pageCount}
                 page={current}
                 size="sm"
@@ -1538,7 +1543,7 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
                 tone={state.tone}
                 loading={state.loading}
                 label={`${name} pages`}
-                onChange={(p) => setPage(p)}
+                onChange={setPage}
               />
             ) : null}
           </>,
@@ -1655,9 +1660,10 @@ export function useTableState<T extends object>(input: TableConfig<T>, scope?: u
     return renderSlot(config, 'root', root, state, content, (p, c) => <div {...p}>{c}</div>) as React.ReactElement;
   };
 
+  const filteredRows = React.useMemo(() => source ? [] : ordered.map((i) => rows[i]), [source, ordered, rows]);
   const api: TableApi = {
-    visibleRows: React.useMemo(() => source ? [] : onPage.map((i) => rows[i]), [source, onPage, rows]),
-    filteredRows: React.useMemo(() => source ? [] : ordered.map((i) => rows[i]), [source, ordered, rows]),
+    visibleRows: React.useMemo(() => onPage === ordered || source ? filteredRows : onPage.map((i) => rows[i]), [source, onPage, ordered, filteredRows, rows]),
+    filteredRows,
     sort: sorts,
     filters,
     search,

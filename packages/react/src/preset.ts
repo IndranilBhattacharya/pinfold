@@ -5,6 +5,18 @@ import { cn } from '@pinfold/core';
  * attributes).
  */
 
+/** Only keys actually supplied by a preset may be omitted at the call site.
+ * Distribute over config unions so single and multiple values remain distinct.
+ */
+type Supplied<T, P> = {
+  [K in keyof P & keyof T]-?: P extends Record<K, T[K]> ? K : never
+}[keyof P & keyof T];
+
+export type FieldPresetProps<T, P> = T extends unknown
+  ? Omit<T, Supplied<T, P>> & Partial<Pick<T, Supplied<T, P>>> &
+    (P extends { multiple: true } ? T extends { multiple?: false } ? { multiple: false } : unknown : unknown)
+  : never;
+
 /** Per-slot and nested objects merge one level deep instead of replacing each other. */
 const NESTED = ['classNames', 'styles', 'slotProps', 'render', 'dimensions', 'overflow'] as const;
 

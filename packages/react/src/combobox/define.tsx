@@ -1,10 +1,10 @@
 import * as React from 'react';
-import { mergeConfig } from '../preset';
+import { mergeConfig, type FieldPresetProps } from '../preset';
 import { Combobox } from './client';
 import type { ComboboxConfig, ComboboxTagProps } from './types';
 
 /** Props of a preset: any part of the config, plus element attributes.  */
-export type ComboboxPresetProps<P> = ComboboxTagProps;
+export type ComboboxPresetProps<P> = FieldPresetProps<ComboboxTagProps, P>;
 
 /** What `defineCombobox` returns: a component with the preset baked in. */
 export type DefinedCombobox<P extends Partial<ComboboxConfig> = Partial<ComboboxConfig>> = ((props: ComboboxPresetProps<P>) => React.ReactElement) & { config: P; displayName?: string };

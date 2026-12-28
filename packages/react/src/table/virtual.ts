@@ -20,14 +20,16 @@ export function useVirtualRows(enabled: boolean, sizes: RowSizes, scroller: Reac
   const ratioRef = React.useRef(ratio);
   ratioRef.current = ratio;
 
-  const place = (el: HTMLElement, virtualTop: number) => {
+  const place = React.useCallback((el: HTMLElement, virtualTop: number) => {
     const max = Math.max(0, total - body);
-    top.current = Math.max(0, Math.min(virtualTop, max));
+    const next = Math.max(0, Math.min(virtualTop, max));
+    if (next === top.current && el.scrollTop === Math.round(next / ratioRef.current)) return;
+    top.current = next;
     const real = Math.round(top.current / ratioRef.current);
     lastSet.current = real;
     el.scrollTop = real;
     rerender();
-  };
+  }, [total, body]);
 
   useIsomorphicLayoutEffect(() => {
     const el = scroller.current;
@@ -44,6 +46,7 @@ export function useVirtualRows(enabled: boolean, sizes: RowSizes, scroller: Reac
     };
     const onWheel = (event: WheelEvent) => {
       if (ratioRef.current === 1 || event.ctrlKey || Math.abs(event.deltaY) < Math.abs(event.deltaX)) return;
+      if (event.deltaY < 0 ? top.current <= 0 : top.current >= total - body) return;
       event.preventDefault();
       const unit = event.deltaMode === 1 ? sizes.height : event.deltaMode === 2 ? el.clientHeight : 1;
       place(el, top.current + event.deltaY * unit);
@@ -55,7 +58,7 @@ export function useVirtualRows(enabled: boolean, sizes: RowSizes, scroller: Reac
       el.removeEventListener('scroll', onScroll);
       el.removeEventListener('wheel', onWheel);
     };
-  }, [enabled, scroller]);
+  }, [enabled, scroller, place, sizes.height, total, body]);
 
   const win: GridWindow | null = enabled ? gridWindow(sizes, top.current, body, 8) : null;
   return {

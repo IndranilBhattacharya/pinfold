@@ -1,10 +1,10 @@
 import * as React from 'react';
-import { mergeConfig } from '../preset';
+import { mergeConfig, type FieldPresetProps } from '../preset';
 import { Switch } from './client';
 import type { SwitchConfig, SwitchTagProps } from './types';
 
 /** Props of a preset: any part of the config, plus element attributes.  */
-export type SwitchPresetProps<P> = SwitchTagProps;
+export type SwitchPresetProps<P> = FieldPresetProps<SwitchTagProps, P>;
 
 /** What `defineSwitch` returns: a component with the preset baked in. */
 export type DefinedSwitch<P extends Partial<SwitchConfig> = Partial<SwitchConfig>> = ((props: SwitchPresetProps<P>) => React.ReactElement) & { config: P; displayName?: string };

@@ -20,7 +20,7 @@ export interface ProgressToneStep<Tone extends string = string> {
 export function progressPercent(value: number | undefined, min = 0, max = 100): number | null {
   if (typeof value !== 'number' || !Number.isFinite(value)) return null;
   const span = max - min;
-  if (!(span > 0)) return 0;
+  if (span <= 0 || Number.isNaN(span)) return 0;
   return Math.min(100, Math.max(0, ((value - min) / span) * 100));
 }
 

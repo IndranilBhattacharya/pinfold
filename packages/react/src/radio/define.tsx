@@ -1,10 +1,10 @@
 import * as React from 'react';
-import { mergeConfig } from '../preset';
+import { mergeConfig, type FieldPresetProps } from '../preset';
 import { Radio } from './client';
 import type { RadioConfig, RadioTagProps } from './types';
 
 /** Props of a preset: any part of the config, plus element attributes.  */
-export type RadioPresetProps<P> = RadioTagProps;
+export type RadioPresetProps<P> = FieldPresetProps<RadioTagProps, P>;
 
 /** What `defineRadio` returns: a component with the preset baked in. */
 export type DefinedRadio<P extends Partial<RadioConfig> = Partial<RadioConfig>> = ((props: RadioPresetProps<P>) => React.ReactElement) & { config: P; displayName?: string };

@@ -5,3 +5,4 @@ export { Toggle, useToggle } from './client';
 export { Toggle as default } from './client';
 export { defineToggle, type DefinedToggle, type TogglePresetProps } from './define';
 export type { ToggleApi, ToggleComponent, ToggleConfig, ToggleRootProps, ToggleTagProps, ToggleSlot, ToggleState, ToggleVariant, ToggleItem, ToggleDimensions } from './types';
+export type { FieldPresetProps } from '../preset';

@@ -33,3 +33,4 @@ export type {
   PinfoldNavigate,
 } from './client';
 export { defineConfig, type PinfoldConfig, type PinfoldComponentDefaults } from './config';
+export type { FieldPresetProps } from './preset';

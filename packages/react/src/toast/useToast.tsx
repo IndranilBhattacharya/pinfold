@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { cn, createToastStore, dimensionVars, mergeProps, toastDuration, warnOnce, type PropsBag, type ToastStore, radiusProps } from '@pinfold/core';
 import { useIsomorphicLayoutEffect } from '../hooks';
+import { trackPointer } from '../trackPointer';
 import { usePinfold } from '../provider';
 import { usePinfoldComponent } from '../component';
 import { mergeConfig } from '../preset';
@@ -19,6 +20,17 @@ const server = () => NONE;
 const LEAVE_MS = 240;
 /** Cards that peek out behind the newest one; the rest hide behind it. */
 const PEEK = 3;
+
+function liftNotifications(root: HTMLElement) {
+  // Reopening the only popover drops focus and restarts every card animation.
+  // Keep the normal raise path when another layer could cover this region.
+  if (typeof root.showPopover === 'function') {
+    const doc = root.ownerDocument;
+    if (root.getRootNode() === doc && !doc.fullscreenElement && root.matches(':popover-open') &&
+        doc.querySelectorAll(':popover-open, dialog[open]').length === 1) return;
+  }
+  raiseToTopLayer(root);
+}
 
 /**
  * A toast region, as a hook that hands back a component and its controller.
@@ -40,7 +52,8 @@ export function useToast(input: ToastConfig = {}): ToastComponent {
   const list = React.useRef<HTMLDivElement | null>(null);
   const reasons = React.useRef(new Set<PauseReason>());
   const versions = React.useRef(new Map<string, { last: Shown; count: number }>());
-  const [open, setOpen] = React.useState(false);
+  const [hovered, setHovered] = React.useState(false);
+  const [focused, setFocused] = React.useState(false);
   const [, bump] = React.useReducer((n: number) => n + 1, 0);
   const leaving = React.useRef(new Map<string, { toast: Shown; done: boolean }>());
   const last = React.useRef<Shown[]>([]);
@@ -59,7 +72,7 @@ export function useToast(input: ToastConfig = {}): ToastComponent {
   const toasts = React.useSyncExternalStore(store.subscribe, store.getVisible, server);
   const stacked = config.stack !== false;
   const visible = Math.max(1, config.visible ?? 3);
-  const state: ToastState = { placement: config.placement ?? 'bottom-end', count: toasts.length, expanded: !stacked || open };
+  const state: ToastState = { placement: config.placement ?? 'bottom-end', count: toasts.length, expanded: !stacked || hovered || focused };
   const animate = !ctx.disableAnimation;
 
   // Newest first. A toast that just left stays where it was for its exit transition.
@@ -119,11 +132,14 @@ export function useToast(input: ToastConfig = {}): ToastComponent {
   }, [config.pauseOnHover]);
 
   // A new toast goes above anything already in the top layer.
-  const previous = React.useRef(0);
+  const previous = React.useRef(NONE);
   useIsomorphicLayoutEffect(() => {
-    if (toasts.length > previous.current && region.current) raiseToTopLayer(region.current);
-    previous.current = toasts.length;
-  }, [toasts.length]);
+    const newest = toasts[toasts.length - 1];
+    if (newest && region.current && !previous.current.some((item) => item.id === newest.id)) {
+      liftNotifications(region.current);
+    }
+    previous.current = toasts;
+  }, [toasts]);
 
   // The pile is drawn from measured heights: each card behind the newest moves onto it, a little smaller and
   // peeking out at the far edge, squeezed to the newest card's height (its content fades, as in a deck).
@@ -132,23 +148,23 @@ export function useToast(input: ToastConfig = {}): ToastComponent {
     if (!box) return;
     const items = Array.from(box.children) as HTMLElement[];
     const gap = parseFloat(getComputedStyle(box).rowGap) || 0;
-    const staying = items.filter((el) => !el.hasAttribute('data-leaving'));
-    const front = staying[0]?.offsetHeight ?? 0;
+    // Read the entire pile before writing styles, including simultaneous dismissals.
+    const heights = items.map((el) => el.offsetHeight);
+    const front = heights[items.findIndex((el) => !el.hasAttribute('data-leaving'))] ?? 0;
+    const leaving: HTMLElement[] = [];
     const towardEdge = state.placement.startsWith('top') ? -1 : 1;
     let offset = 0;
     let room = 0;
     let index = 0;
-    for (const el of items) {
-      const height = el.offsetHeight;
+    for (let i = 0; i < items.length; i++) {
+      const el = items[i];
+      const height = heights[i];
       // The newest paints on top: it comes first in the DOM, so the order is set here.
       el.style.zIndex = String(items.length - index);
       if (el.hasAttribute('data-leaving')) {
         if (!el.hasAttribute('data-closing')) {
           el.style.blockSize = `${height}px`;
-          void el.offsetHeight;
-          // From its height to none: the transition needs both as lengths.
-          el.style.blockSize = '0px';
-          el.setAttribute('data-closing', '');
+          leaving.push(el);
         }
         continue;
       }
@@ -159,6 +175,14 @@ export function useToast(input: ToastConfig = {}): ToastComponent {
       if (index < visible) room += height + (index ? gap : 0);
       offset += height + gap;
       index++;
+    }
+    if (leaving.length) {
+      // Flush all starting heights together before transitioning to zero.
+      box.getBoundingClientRect();
+      for (const el of leaving) {
+        el.style.blockSize = '0px';
+        el.setAttribute('data-closing', '');
+      }
     }
     box.style.setProperty('--pinfold-tst-room', `${room}px`);
   });
@@ -179,6 +203,15 @@ export function useToast(input: ToastConfig = {}): ToastComponent {
     region.current?.toggleAttribute('data-paused', reasons.current.size > 0);
   };
 
+  // A focused dismiss button may disappear without a blur event.
+  useIsomorphicLayoutEffect(() => {
+    const root = region.current;
+    if (focused && !root?.contains(root.ownerDocument.activeElement)) {
+      release('focus');
+      setFocused(false);
+    }
+  });
+
   const getRootProps = (props?: PropsBag): PropsBag =>
     mergeProps(
       {
@@ -196,20 +229,20 @@ export function useToast(input: ToastConfig = {}): ToastComponent {
         'data-animate': animate ? '' : undefined,
         onPointerEnter: () => {
           if (config.pauseOnHover !== false) hold('hover');
-          setOpen(true);
+          setHovered(true);
         },
         onPointerLeave: () => {
           if (config.pauseOnHover !== false) release('hover');
-          setOpen(false);
+          setHovered(false);
         },
         onFocus: () => {
           hold('focus');
-          setOpen(true);
+          setFocused(true);
         },
         onBlur: (event: React.FocusEvent<HTMLElement>) => {
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
             release('focus');
-            setOpen(false);
+            setFocused(false);
           }
         },
       },
@@ -237,7 +270,7 @@ export function useToast(input: ToastConfig = {}): ToastComponent {
       const t0 = performance.now();
       const motion = !ctx.disableAnimation && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
       let dx = 0;
-      el.setPointerCapture?.(event.pointerId);
+      const width = Math.max(1, el.offsetWidth);
       const move = (e: PointerEvent) => {
         const d = e.clientX - x0;
         // Against the edge it resists.
@@ -246,15 +279,13 @@ export function useToast(input: ToastConfig = {}): ToastComponent {
         el.setAttribute('data-swiping', '');
         el.style.transition = 'none';
         el.style.translate = `${dx}px 0`;
-        el.style.opacity = String(1 - Math.min(Math.abs(dx) / el.offsetWidth, 1) * 0.7);
+        el.style.opacity = String(1 - Math.min(Math.abs(dx) / width, 1) * 0.7);
       };
-      const done = () => {
-        el.removeEventListener('pointermove', move);
-        el.removeEventListener('pointerup', done);
-        el.removeEventListener('pointercancel', cancel);
+      trackPointer(event, move, (commit) => {
+        if (!commit) dx = 0;
         el.removeAttribute('data-swiping');
         const fast = Math.abs(dx) > 24 && Math.abs(dx) / (performance.now() - t0) > 0.6;
-        const out = (Math.abs(dx) > el.offsetWidth / 3 || fast) && (!toward || dx * toward > 0);
+        const out = (Math.abs(dx) > width / 3 || fast) && (!toward || dx * toward > 0);
         el.style.transition = motion ? 'translate 200ms ease-out, opacity 200ms ease-out' : 'none';
         if (out) {
           el.style.translate = `${Math.sign(dx) * 110}%` + ' 0';
@@ -265,14 +296,7 @@ export function useToast(input: ToastConfig = {}): ToastComponent {
           el.style.opacity = '';
           setTimeout(() => (el.style.transition = ''), 220);
         }
-      };
-      const cancel = () => {
-        dx = 0;
-        done();
-      };
-      el.addEventListener('pointermove', move);
-      el.addEventListener('pointerup', done);
-      el.addEventListener('pointercancel', cancel);
+      });
     };
     let index = 0;
     const items = shown.map((toast) => {
@@ -281,8 +305,6 @@ export function useToast(input: ToastConfig = {}): ToastComponent {
       const close = () => {
         store.dismiss(toast.id);
         versions.current.delete(toast.id);
-        // The focused button is gone with its toast, and no blur event says so.
-        if (!region.current?.contains(document.activeElement)) release('focus');
         if (!region.current?.matches(':hover')) release('hover');
       };
       const icon = toast.icon === undefined ? <ToneIcon tone={tone} /> : toast.icon;

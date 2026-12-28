@@ -217,6 +217,10 @@ export function useComboboxState<V extends string = string>(input: ComboboxConfi
     commit([], event);
     setQuery('');
     setEditing(false);
+    if (searched.current) {
+      searched.current = '';
+      config.onSearch?.('');
+    }
     config.onClear?.();
   };
   // Leaving the field: free text is kept with `allowCustom`, else the text goes back to the choice.
