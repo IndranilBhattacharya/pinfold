@@ -52,7 +52,9 @@ function coreModules() {
   const symbol = checker.getSymbolAtLocation(program.getSourceFile(entry)!)!;
   const files = new Map<string, string>();
   for (const exported of checker.getExportsOfModule(symbol)) {
-    const target = (exported.flags & ts.SymbolFlags.Alias) !== 0 ? checker.getAliasedSymbol(exported) : exported;
+    // Named re-exports have an export specifier. Star exports already resolve to their source.
+    const specifier = exported.declarations?.find(ts.isExportSpecifier);
+    const target = specifier ? checker.getAliasedSymbol(exported) : exported;
     const file = target.declarations?.[0]?.getSourceFile();
     if (file) files.set(exported.name, './' + basename(file.fileName));
   }
