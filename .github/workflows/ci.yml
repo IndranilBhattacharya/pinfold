@@ -52,15 +52,14 @@ jobs:
       - name: Authenticate with SonarQube Cloud
         uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2.0
         id: auth
+      # Keep tests in static analysis, but measure coverage of the code they exercise.
       - name: Scan Pinfold
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         with:
           args: >-
             -Dsonar.organization=indranilbhattacharya
             -Dsonar.projectKey=IndranilBhattacharya_pinfold
-            -Dsonar.sources=.
-            -Dsonar.tests=.
-            -Dsonar.test.inclusions=packages/**/*.test.ts,packages/**/*.test.tsx,vitest.setup.ts,packages/react/src/accordion/fixtures/Consumer.compiled.jsx
+            -Dsonar.coverage.exclusions=packages/**/*.test.ts,packages/**/*.test.tsx,vitest.setup.ts,packages/react/src/accordion/fixtures/Consumer.compiled.jsx
             -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info
 
   verify:
